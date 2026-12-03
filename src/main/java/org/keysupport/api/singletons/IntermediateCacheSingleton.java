@@ -9,11 +9,13 @@ import java.security.cert.CertPathBuilder;
 import java.security.cert.CertPathBuilderException;
 import java.security.cert.CertPathValidator;
 import java.security.cert.CertPathValidatorException;
+import java.security.cert.CertPathValidatorException.BasicReason;
 import java.security.cert.CertStore;
 import java.security.cert.CertStoreParameters;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateExpiredException;
 import java.security.cert.CertificateNotYetValidException;
+import java.security.cert.CertificateRevokedException;
 import java.security.cert.CollectionCertStoreParameters;
 import java.security.cert.PKIXBuilderParameters;
 import java.security.cert.PKIXCertPathBuilderResult;
@@ -23,7 +25,9 @@ import java.security.cert.X509CertSelector;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -426,11 +430,15 @@ public class IntermediateCacheSingleton {
 
 		/*
 		 * Cache admission always checks full-chain revocation when intermediate
-		 * revocation checking is enabled. revocationEeOnly applies only to
-		 * end-entity validation requests, not to intermediate CA cache hygiene.
+		 * revocation checking is enabled, using SOFT_FAIL so transient CRL/OCSP
+		 * availability failures do not evict otherwise-valid cached intermediates.
+		 * Affirmatively revoked certificates still fail and are evicted.
+		 * revocationEeOnly applies only to end-entity validation requests.
 		 */
+		PKIXRevocationChecker rc = null;
 		if (checkRevocation) {
-			PKIXRevocationChecker rc = (PKIXRevocationChecker) cpb.getRevocationChecker();
+			rc = (PKIXRevocationChecker) cpb.getRevocationChecker();
+			rc.setOptions(EnumSet.of(PKIXRevocationChecker.Option.SOFT_FAIL));
 			params.addCertPathChecker(rc);
 		}
 
@@ -438,6 +446,11 @@ public class IntermediateCacheSingleton {
 		try {
 			builderResult = (PKIXCertPathBuilderResult) cpb.build(params);
 		} catch (CertPathBuilderException e) {
+			if (checkRevocation && !isRevokedFailure(e)
+					&& null == validateWithoutRevocation(cert, policy, taList, selector, intermediateStore, policies, now)) {
+				logSoftFail(cert, policy, null != rc ? rc.getSoftFailExceptions() : List.of(), e);
+				return null;
+			}
 			Throwable cause = e.getCause();
 			if (null != cause && null != cause.getMessage()) {
 				return cause.getMessage();
@@ -449,10 +462,141 @@ public class IntermediateCacheSingleton {
 
 		try {
 			cpv.validate(builderResult.getCertPath(), params);
+			if (null != rc && !rc.getSoftFailExceptions().isEmpty()) {
+				logSoftFail(cert, policy, rc.getSoftFailExceptions(), null);
+			}
 			return null;
-		} catch (CertPathValidatorException | InvalidAlgorithmParameterException e) {
+		} catch (CertPathValidatorException e) {
+			if (checkRevocation && !isRevokedFailure(e)
+					&& null == validateWithoutRevocation(cert, policy, taList, selector, intermediateStore, policies, now)) {
+				logSoftFail(cert, policy, null != rc ? rc.getSoftFailExceptions() : List.of(), e);
+				return null;
+			}
+			return e.getLocalizedMessage();
+		} catch (InvalidAlgorithmParameterException e) {
 			return e.getLocalizedMessage();
 		}
+	}
+
+	private String validateWithoutRevocation(
+			X509Certificate cert,
+			ValidationPolicy policy,
+			Set<TrustAnchor> taList,
+			X509CertSelector selector,
+			CertStore intermediateStore,
+			ValidationPoliciesSingleton policies,
+			Date now) {
+		String provider = null != policies.getCertPathProvider() && !policies.getCertPathProvider().isBlank()
+				? policies.getCertPathProvider()
+				: "SUN";
+		String algorithm = null != policies.getCertPathAlgorithm() && !policies.getCertPathAlgorithm().isBlank()
+				? policies.getCertPathAlgorithm()
+				: "PKIX";
+		PKIXBuilderParameters params;
+		try {
+			params = new PKIXBuilderParameters(taList, selector);
+		} catch (InvalidAlgorithmParameterException e) {
+			return "Invalid PKIX parameters: " + e.getLocalizedMessage();
+		}
+		params.setSigProvider(JCE_PROVIDER);
+		params.setDate(now);
+		if (null != policy.userPolicySet) {
+			params.setInitialPolicies(new HashSet<>(policy.userPolicySet));
+		}
+		params.setPolicyMappingInhibited(policy.inhibitPolicyMapping);
+		params.setExplicitPolicyRequired(policy.requireExplicitPolicy);
+		params.setAnyPolicyInhibited(policy.inhibitAnyPolicy);
+		params.setMaxPathLength(policies.getMaxPathLen());
+		params.setRevocationEnabled(false);
+		if (null != intermediateStore) {
+			params.addCertStore(intermediateStore);
+		}
+		try {
+			CertPathBuilder cpb = CertPathBuilder.getInstance(algorithm, provider);
+			CertPathValidator cpv = CertPathValidator.getInstance(algorithm, provider);
+			PKIXCertPathBuilderResult builderResult = (PKIXCertPathBuilderResult) cpb.build(params);
+			cpv.validate(builderResult.getCertPath(), params);
+			return null;
+		} catch (Exception e) {
+			return e.getLocalizedMessage();
+		}
+	}
+
+	private static boolean isRevokedFailure(Throwable t) {
+		Throwable current = t;
+		Set<Throwable> visited = new HashSet<>();
+		while (null != current && visited.add(current)) {
+			if (current instanceof CertificateRevokedException) {
+				return true;
+			}
+			if (current instanceof CertPathValidatorException cpve && cpve.getReason() == BasicReason.REVOKED) {
+				return true;
+			}
+			current = current.getCause();
+		}
+		return false;
+	}
+
+	private static Throwable rootCause(Throwable t) {
+		Throwable current = t;
+		Set<Throwable> visited = new HashSet<>();
+		while (null != current && null != current.getCause() && visited.add(current.getCause())) {
+			current = current.getCause();
+		}
+		return current;
+	}
+
+	private void logSoftFail(
+			X509Certificate cert,
+			ValidationPolicy policy,
+			List<CertPathValidatorException> softFailExceptions,
+			Throwable fallbackTrigger) {
+		List<Map<String, Object>> details = new ArrayList<>();
+		if (null != softFailExceptions) {
+			for (CertPathValidatorException ex : softFailExceptions) {
+				Map<String, Object> entry = new LinkedHashMap<>();
+				entry.put("message", ex.getLocalizedMessage());
+				if (null != ex.getReason()) {
+					entry.put("reason", ex.getReason().toString());
+				}
+				if (ex.getIndex() >= 0) {
+					entry.put("certIndex", ex.getIndex());
+				}
+				if (null != ex.getCertPath() && ex.getIndex() >= 0
+						&& ex.getIndex() < ex.getCertPath().getCertificates().size()
+						&& ex.getCertPath().getCertificates().get(ex.getIndex()) instanceof X509Certificate failedCert) {
+					entry.put("failedCertSubject", failedCert.getSubjectX500Principal().toString());
+				}
+				Throwable root = rootCause(ex);
+				if (null != root && root != ex) {
+					entry.put("causeClass", root.getClass().getName());
+					if (null != root.getMessage()) {
+						entry.put("causeMessage", root.getMessage());
+					}
+				}
+				details.add(entry);
+			}
+		}
+		if (null != fallbackTrigger) {
+			Map<String, Object> entry = new LinkedHashMap<>();
+			entry.put("message", fallbackTrigger.getLocalizedMessage());
+			Throwable root = rootCause(fallbackTrigger);
+			if (null != root) {
+				entry.put("causeClass", root.getClass().getName());
+				if (null != root.getMessage()) {
+					entry.put("causeMessage", root.getMessage());
+				}
+			}
+			details.add(entry);
+		}
+		Map<String, Object> logPayload = new LinkedHashMap<>();
+		logPayload.put("event", "SOFT_FAIL");
+		logPayload.put("validationPolicyId", policy.validationPolicyId);
+		logPayload.put("x509SubjectName", cert.getSubjectX500Principal().toString());
+		logPayload.put("x509IssuerName", cert.getIssuerX500Principal().toString());
+		logPayload.put("x5t#S256", X509Util.x5tS256(cert));
+		logPayload.put("softFailExceptions", details);
+		LOG.warn(LoggingUtil.pojoToJson(logPayload));
 	}
 
 	private boolean isEligibleCaCandidate(X509Certificate cert, Date now, List<ExcludedIntermediate> collector) {
