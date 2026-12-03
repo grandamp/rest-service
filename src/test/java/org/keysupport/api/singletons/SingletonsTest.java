@@ -46,6 +46,10 @@ import org.bouncycastle.asn1.x509.CRLDistPoint;
 import org.bouncycastle.asn1.x509.CRLReason;
 import org.bouncycastle.asn1.x509.DistributionPoint;
 import org.bouncycastle.asn1.x509.DistributionPointName;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.GeneralName;
 import org.bouncycastle.asn1.x509.GeneralNames;
@@ -446,6 +450,41 @@ class SingletonsTest {
 			assertTrue(survivors.contains(ca3));
 			assertFalse(survivors.contains(shortLivedCa));
 			assertFalse(survivors.contains(childOfShortLived));
+
+			// Transient CRL unavailability triggers SOFT_FAIL log and retains the intermediate
+			KeyPair softFailLeafKp = genKeyPair();
+			String unavailableCrlUrl = base + "/unavailable.crl";
+			server.createContext("/unavailable.crl", ex -> ex.sendResponseHeaders(500, -1));
+			// Build a CA signed by CA1 whose own CRL DP is unavailable, then a child CA signed by it
+			X509Certificate softFailParentCa = buildCert(
+					"CN=SoftFail Parent CA", softFailLeafKp,
+					"CN=Intermediate CA 1", ca1Kp,
+					BigInteger.valueOf(30), notBefore, longAfter,
+					true, ca1CrlUrl, TEST_CERT_POLICY_OID);
+			KeyPair softFailChildKp = genKeyPair();
+			X509Certificate softFailChildCa = buildCert(
+					"CN=SoftFail Child CA", softFailChildKp,
+					"CN=SoftFail Parent CA", softFailLeafKp,
+					BigInteger.valueOf(31), notBefore, longAfter,
+					true, unavailableCrlUrl, TEST_CERT_POLICY_OID);
+			Logger cacheLogger = (Logger) LoggerFactory.getLogger(IntermediateCacheSingleton.class);
+			ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+			listAppender.start();
+			cacheLogger.addAppender(listAppender);
+			try {
+				assertTrue(cache.addIntermediate(softFailParentCa));
+				assertTrue(cache.addIntermediate(softFailChildCa));
+				int evictedAfterSoftFail = cache.revalidateCache();
+				assertEquals(0, evictedAfterSoftFail);
+				Collection<?> afterSoftFail = cache.getIntermediates().getCertificates(null);
+				assertTrue(afterSoftFail.contains(softFailChildCa));
+				boolean hasSoftFailLog = listAppender.list.stream()
+						.map(ILoggingEvent::getFormattedMessage)
+						.anyMatch(msg -> msg.contains("\"event\":\"SOFT_FAIL\"") && msg.contains("SoftFail Child CA"));
+				assertTrue(hasSoftFailLog, "Expected SOFT_FAIL log entry for unavailable CRL");
+			} finally {
+				cacheLogger.detachAppender(listAppender);
+			}
 		} finally {
 			server.stop(0);
 		}
