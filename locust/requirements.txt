@@ -1,2 +1,2 @@
-locust==2.47.0
+locust==2.48.0
 locust-plugins==5.0.3
