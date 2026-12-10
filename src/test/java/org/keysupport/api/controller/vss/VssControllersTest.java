@@ -172,6 +172,22 @@ class VssControllersTest {
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.message").value("Error decoding x509Certificate"));
 
+			// PQC-sized certificates (e.g. ML-DSA-87 > 8192 Base64 chars) pass the size check
+			String pqcSizedNonCert = "A".repeat(12288);
+			mvc.perform(post("/vss/v2/validate")
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"validationPolicyId\":\"" + AAL3_POLICY_ID + "\",\"x509Certificate\":\"" + pqcSizedNonCert + "\"}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.message").value("Error decoding x509Certificate"));
+
+			// Payloads >= PEM_SIZE_LIMIT (65536) are still rejected
+			String oversizedCert = "A".repeat(65536);
+			mvc.perform(post("/vss/v2/validate")
+							.contentType(MediaType.APPLICATION_JSON)
+							.content("{\"validationPolicyId\":\"" + AAL3_POLICY_ID + "\",\"x509Certificate\":\"" + oversizedCert + "\"}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.message").value("Size limit for x509Certificate exceeded"));
+
 			// Success response
 			VssResponse okResp = new VssResponse();
 			okResp.x5tS256 = "abc123";
