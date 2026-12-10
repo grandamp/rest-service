@@ -91,7 +91,7 @@ class VssControllersTest {
 
 			mvc.perform(get("/vss/v2/policies"))
 					.andExpect(status().isOk())
-					.andExpect(jsonPath("$.validationPolicies", hasSize(3)));
+					.andExpect(jsonPath("$.validationPolicies", hasSize(4)));
 
 			mvc.perform(get("/vss/v2/policies/" + AAL3_POLICY_ID))
 					.andExpect(status().isOk())
