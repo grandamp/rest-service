@@ -51,6 +51,8 @@ service:
       crl-max-size: 52428800
       certpath-provider: SUN
       certpath-algorithm: PKIX
+      # Optional JCE provider for signature verification (empty = JCE default; e.g. BCFIPS)
+      sig-provider: ""
     cache:
       enabled: true
       # Maximum success-cache lifetime. A success expires at the earliest of
