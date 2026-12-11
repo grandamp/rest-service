@@ -368,7 +368,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     .up { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7dfc9; }
     .down { background: var(--bad-bg); color: var(--bad); border: 1px solid #f7b8b3; }
 
-    .policy-bar {
+    .vss-policy-bar {
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 8px;
@@ -640,7 +640,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     </section>
 
     <section id="tab-graph">
-      <div class="policy-bar">
+      <div class="vss-policy-bar">
         <div class="policy-pills" id="policyPills">Loading policies…</div>
         <div class="policy-meta" id="policyMeta"></div>
         <div class="anchor-bar" id="anchorBar" hidden></div>
