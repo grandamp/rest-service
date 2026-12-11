@@ -62,7 +62,7 @@ class PojoSerializationTest {
 
 		ValidationPolicy keysupport = policies.validationPolicies.get(3);
 		assertEquals("1.3.6.1.4.1.15599.10.1", keysupport.validationPolicyId);
-		assertEquals("keysupport", keysupport.validationPolicyName);
+		assertEquals("keysupport-default", keysupport.validationPolicyName);
 		assertEquals(3, keysupport.trustAnchors.size());
 
 		ValidationPolicy aal3 = policies.validationPolicies.get(1);
