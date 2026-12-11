@@ -331,7 +331,7 @@ public class ValidatePKIX {
 										"stacktrace", LoggingUtil.stackTraceToString(e))));
 					}
 					if (null != cachedPathCerts && cachedPathCerts.isEmpty()) {
-						if (intermediateCacheSingleton.addIntermediate(intermediate)) {
+						if (intermediateCacheSingleton.addIntermediate(intermediate, valPol)) {
 							LOG.info(LoggingUtil.pojoToJson(Map.of(
 									"info", "Added discovered intermediate to cache",
 									"x5t#S256", X509Util.x5tS256(intermediate),
