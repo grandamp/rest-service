@@ -1,6 +1,7 @@
 package org.keysupport.api.health;
 
 import java.io.IOException;
+import java.security.AsymmetricKey;
 import java.security.GeneralSecurityException;
 import java.security.InvalidAlgorithmParameterException;
 import java.security.NoSuchAlgorithmException;
@@ -21,6 +22,7 @@ import java.security.cert.X509CertSelector;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.NamedParameterSpec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -60,7 +62,7 @@ import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
 import org.springframework.stereotype.Component;
 
 /**
- * Read-only Actuator endpoint exposing per-policy FPKI trust graph telemetry
+ * Read-only Actuator endpoint exposing per-policy PKI trust graph telemetry
  * derived from cached intermediates and configured validation policies.
  */
 @Component
@@ -466,12 +468,16 @@ public class VssGraphEndpoint {
 		return values;
 	}
 
-	private static String describePublicKey(PublicKey key) {
+	static String describePublicKey(PublicKey key) {
 		if (key instanceof RSAPublicKey rsa) {
 			return "RSA " + rsa.getModulus().bitLength();
 		}
 		if (key instanceof ECPublicKey ec) {
 			return "EC " + ec.getParams().getCurve().getField().getFieldSize();
+		}
+		if (key instanceof AsymmetricKey ak && ak.getParams() instanceof NamedParameterSpec nps
+				&& null != nps.getName() && !nps.getName().isBlank()) {
+			return nps.getName();
 		}
 		return null != key ? key.getAlgorithm() : "Unknown";
 	}

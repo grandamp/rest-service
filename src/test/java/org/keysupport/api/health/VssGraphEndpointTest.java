@@ -123,4 +123,12 @@ class VssGraphEndpointTest {
 			assertEquals(3, ((List<?>) strictGraph.get("excludedForPolicy")).size());
 		}
 	}
+
+	@Test
+	void describePublicKey_unpacksNamedParameterSpecForPqcKeys() throws Exception {
+		java.security.KeyPairGenerator kpg = java.security.KeyPairGenerator.getInstance("ML-DSA");
+		kpg.initialize(java.security.spec.NamedParameterSpec.ML_DSA_65);
+		java.security.KeyPair kp = kpg.generateKeyPair();
+		assertEquals("ML-DSA-65", VssGraphEndpoint.describePublicKey(kp.getPublic()));
+	}
 }

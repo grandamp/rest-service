@@ -1,9 +1,9 @@
-# VSS Observability & FPKI Graph Container (`observability/`)
+# VSS Observability & Trust Graph Container (`observability/`)
 
 Lightweight, unprivileged web UI container for `rest-service` that visualizes:
 
 - **Actuator Health & Micrometer Metrics:** Readiness, liveness, loaded policies, cached intermediates, validation cache entries, and hit/miss ratios.
-- **FPKI Graph by Policy:** Interactive concentric-ring radial trust atlas modeled after the [idmanagement.gov FPKI Graph](https://www.idmanagement.gov/fpki/notifications/#fpki-graph), scoped per configured `ValidationPolicy`, with search/browse, focus navigation, authority certificate details, policy-excluded CAs, and per-policy validated Certificate Policy OID breakdowns (`PKIXCertPathValidatorResult.getPolicyTree()`).
+- **Trust Graph by Policy:** Interactive concentric-ring radial trust atlas modeled after the [idmanagement.gov FPKI Graph](https://www.idmanagement.gov/fpki/notifications/#fpki-graph), scoped per configured `ValidationPolicy`, with search/browse, focus navigation, authority certificate details, policy-excluded CAs, and per-policy validated Certificate Policy OID breakdowns (`PKIXCertPathValidatorResult.getPolicyTree()`).
 
 ## Configuration
 
@@ -15,7 +15,7 @@ Lightweight, unprivileged web UI container for `rest-service` that visualizes:
 | `VSS_TLS_VERIFY` | `true` | Set to `false` when pointing `VSS_BASE_URL` at a self-signed HTTPS listener |
 | `GRAPH_CACHE_SECONDS` | `60` | Server-side cache TTL for `/actuator/vssgraph` |
 | `STATUS_CACHE_SECONDS` | `3` | Server-side cache TTL for `/actuator/health` & `/actuator/metrics` |
-| `DASHBOARD_TITLE` | `KeySupport VSS · Observability & FPKI Graph` | Page header and `<title>` |
+| `DASHBOARD_TITLE` | `KeySupport VSS · Observability & Trust Graph` | Page header and `<title>` |
 
 > **Requirement:** `rest-service` must expose `health,info,metrics,vssgraph` under `management.endpoints.web.exposure.include` (enabled by default in `src/main/resources/application.yml`). Keep Actuator bound to a private interface or reverse proxy only `/observability/` publicly so internal endpoints are not directly exposed.
 
