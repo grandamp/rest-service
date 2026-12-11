@@ -3,7 +3,7 @@
 Generic observability web UI and telemetry proxy for KeySupport rest-service.
 
 Queries a configured rest-service Actuator & VSS API base URL over HTTP/HTTPS
-and serves a radial per-policy FPKI Graph and live cache/readiness dashboard.
+and serves a radial per-policy Trust Graph and live cache/readiness dashboard.
 """
 import html
 import json
@@ -24,7 +24,7 @@ VSS_BASE_URL = os.environ.get("VSS_BASE_URL", "http://127.0.0.1:8000").rstrip("/
 VSS_TLS_VERIFY = os.environ.get("VSS_TLS_VERIFY", "true").lower() not in ("0", "false", "no")
 GRAPH_CACHE_SECONDS = int(os.environ.get("GRAPH_CACHE_SECONDS", "60"))
 STATUS_CACHE_SECONDS = int(os.environ.get("STATUS_CACHE_SECONDS", "3"))
-DASHBOARD_TITLE = os.environ.get("DASHBOARD_TITLE", "KeySupport VSS · Observability & FPKI Graph")
+DASHBOARD_TITLE = os.environ.get("DASHBOARD_TITLE", "KeySupport VSS · Observability & Trust Graph")
 
 METRICS_NAMES = (
     "vss.policies.loaded",
@@ -621,7 +621,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       <div class="sub" id="updated">Loading telemetry…</div>
     </div>
     <div class="topbar-actions">
-      <button class="btn-top active" data-tab="graph" onclick="switchTab('graph')">FPKI Graph by Policy</button>
+      <button class="btn-top active" data-tab="graph" onclick="switchTab('graph')">Trust Graph by Policy</button>
       <button class="btn-top" data-tab="metrics" onclick="switchTab('metrics')">Telemetry &amp; Metrics</button>
       <button class="btn-top" onclick="refreshAll(true)">Refresh Now</button>
     </div>
