@@ -151,6 +151,7 @@ class ObservabilityServerTest(unittest.TestCase):
             self.assertIn("./api/status", html_body)
             self.assertIn("./api/graph", html_body)
             self.assertIn("PKIX Path Discovery vs. Path Validation", html_body)
+            self.assertIn("class=\"vss-policy-bar\"", html_body)
             self.assertIn("id=\"anchorBar\"", html_body)
             self.assertIn("selectAnchor", html_body)
 
