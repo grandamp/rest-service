@@ -393,6 +393,25 @@ HTML_TEMPLATE = r"""<!doctype html>
       font-size: .82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center;
     }
     .policy-meta code { background: #eef4f6; color: var(--ink); padding: 1px 5px; border-radius: 4px; font-size: .78rem; }
+    .anchor-bar {
+      margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .anchor-bar[hidden] { display: none; }
+    .anchor-label { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+    .anchor-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .anchor-pill {
+      border: 1px solid #b4cad3;
+      background: #f8fafb;
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: .8rem;
+      text-align: left;
+    }
+    .anchor-pill:hover { background: #e9f1f4; }
+    .anchor-pill.selected { background: #266078; color: #fff; border-color: #266078; }
+    .anchor-pill .aid { display: block; font-size: .7rem; opacity: .82; font-family: ui-monospace, monospace; }
 
     .fpki-shell {
       background: var(--card);
@@ -624,6 +643,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       <div class="policy-bar">
         <div class="policy-pills" id="policyPills">Loading policies…</div>
         <div class="policy-meta" id="policyMeta"></div>
+        <div class="anchor-bar" id="anchorBar" hidden></div>
       </div>
 
       <div class="fpki-shell" id="fpkiShell">
@@ -782,6 +802,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     let graphData = null;
     let activePolicyId = null;
+    let activeAnchorId = null;
     let model = null;
     let owners = new Map();
     let viewState = { ca: null, view: 'overview' };
@@ -1036,10 +1057,39 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function selectPolicy(pid) {
       activePolicyId = pid;
+      activeAnchorId = null;
       historyTrail = [];
       activePanel = '';
       renderPolicyBar();
       buildModelForActivePolicy();
+    }
+
+    function selectAnchor(aid) {
+      activeAnchorId = aid;
+      historyTrail = [];
+      activePanel = '';
+      buildModelForActivePolicy();
+    }
+
+    function renderAnchorBar(anchors, nodes, outgoing) {
+      const bar = document.getElementById('anchorBar');
+      if (!anchors || anchors.length <= 1) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+      bar.hidden = false;
+      const pills = anchors.map(aid => {
+        const n = nodes.get(aid) || {};
+        const sel = aid === activeAnchorId ? 'selected' : '';
+        const outCount = (outgoing.get(aid) || []).length;
+        const meta = [n.sigAlgName, outCount ? `${outCount} issued` : '0 issued'].filter(Boolean).join(' · ');
+        return `<button type="button" class="anchor-pill ${sel}" onclick="selectAnchor('${esc(aid)}')">
+          <strong>${esc(n.label || aid)}</strong>
+          <span class="aid">${esc(meta)}</span>
+        </button>`;
+      }).join('');
+      bar.innerHTML = `<span class="anchor-label">Trust Anchor:</span><div class="anchor-pills">${pills}</div>`;
     }
 
     function buildModelForActivePolicy() {
@@ -1070,8 +1120,15 @@ HTML_TEMPLATE = r"""<!doctype html>
         list.sort((a, b) => (nodes.get(a).label || '').localeCompare(nodes.get(b).label || ''));
       }
 
-      const anchor = (p.anchors && p.anchors.find(a => nodes.has(a))) || [...nodes.keys()][0] || null;
-      model = { nodes, edges, outgoing, incoming, anchor, policy: p };
+      const validAnchors = (p.anchors || []).filter(a => nodes.has(a));
+      const fallbackAnchor = [...nodes.keys()][0] || null;
+      if (!activeAnchorId || !validAnchors.includes(activeAnchorId)) {
+        activeAnchorId = validAnchors[0] || fallbackAnchor;
+      }
+      const anchor = activeAnchorId;
+      const anchorSet = new Set(validAnchors.length ? validAnchors : (anchor ? [anchor] : []));
+      model = { nodes, edges, outgoing, incoming, anchor, anchors: validAnchors, anchorSet, policy: p };
+      renderAnchorBar(validAnchors, nodes, outgoing);
 
       owners = new Map();
       if (anchor) {
@@ -1136,7 +1193,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function routeToAnchor(target) {
       if (!target || !model.anchor) return [];
-      if (target === model.anchor) return [model.anchor];
+      if (model.anchorSet.has(target)) return [target];
       const q = [model.anchor];
       const prev = new Map([[model.anchor, null]]);
       while (q.length) {
@@ -1230,7 +1287,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       const issuersHTML = incoming.length
         ? incoming.map(i => `<button type="button" class="issuer-node" onclick="selectAuthority('${i}')"><span class="issuer-dot">↑</span>${esc(model.nodes.get(i).label)}</button>`).join('')
-        : (selected === model.anchor ? 'Policy Trust Anchor (Root)' : 'No issuer in cached set');
+        : (model.anchorSet.has(selected) ? 'Policy Trust Anchor (Root)' : 'No issuer in cached set');
 
       const ringsSVG = Array.from({ length: tree.maxDepth }, (_, i) => {
         const rr = radius * (0.28 + 0.72 * ((i + 1) / tree.maxDepth));
@@ -1257,7 +1314,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           <circle class="point-circle ${isRoot ? 'root-mark' : ''} ${selClass}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="${stroke}" />
           <circle class="point-hit" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${Math.max(12, r + 4)}"
             onclick="selectAuthority('${k}')" onmouseenter="showTip(event,'${k}')" onmouseleave="hideTip()" />
-          ${isRoot ? `<text class="root-label" x="${p.x.toFixed(1)}" y="${(p.y + 3).toFixed(1)}" text-anchor="middle">${k === model.anchor ? 'ANCHOR' : 'FOCUS'}</text>` : ''}
+          ${isRoot ? `<text class="root-label" x="${p.x.toFixed(1)}" y="${(p.y + 3).toFixed(1)}" text-anchor="middle">${model.anchorSet.has(k) ? 'ANCHOR' : 'FOCUS'}</text>` : ''}
           ${p.number ? `<text class="point-number" x="${p.x.toFixed(1)}" y="${(p.y + 3.2).toFixed(1)}" text-anchor="middle" fill="#fff">${p.number}</text>` : ''}
         </g>`;
       }).join('');
@@ -1391,7 +1448,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const n = model.nodes.get(k);
         const iss = model.incoming.get(k) || [];
         const ctx = iss.length ? 'Issued by ' + iss.map(i => model.nodes.get(i).label).join(' · ')
-          : (k === model.anchor ? 'Policy Trust Anchor' : 'Intermediate CA');
+          : (model.anchorSet.has(k) ? 'Policy Trust Anchor' : 'Intermediate CA');
         return `<li><button type="button" onclick="selectAuthority('${k}')">${esc(n.label)}<span>${esc(ctx)}</span></button></li>`;
       }).join('') : '<li><p style="padding:14px;color:var(--muted)">No matching authorities.</p></li>';
       setPanel('search');

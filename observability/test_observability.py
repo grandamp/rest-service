@@ -151,6 +151,8 @@ class ObservabilityServerTest(unittest.TestCase):
             self.assertIn("./api/status", html_body)
             self.assertIn("./api/graph", html_body)
             self.assertIn("PKIX Path Discovery vs. Path Validation", html_body)
+            self.assertIn("id=\"anchorBar\"", html_body)
+            self.assertIn("selectAnchor", html_body)
 
     def test_status_and_graph_subpath_endpoints(self):
         with urllib.request.urlopen(f"{self.base}/observability/api/status") as r:
