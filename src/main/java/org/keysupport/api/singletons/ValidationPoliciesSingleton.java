@@ -57,6 +57,7 @@ public class ValidationPoliciesSingleton {
 	private volatile int crlMaxSize;
 	private volatile String certPathProvider;
 	private volatile String certPathAlgorithm;
+	private volatile String sigProvider;
 	private volatile boolean intermediateValidateOnLoad = true;
 	private volatile boolean intermediateRevocationEnabled = true;
 
@@ -300,6 +301,15 @@ public class ValidationPoliciesSingleton {
 
 	public String getCertPathAlgorithm() {
 		return certPathAlgorithm;
+	}
+
+	public String getSigProvider() {
+		return sigProvider;
+	}
+
+	public void setSigProvider(String sigProvider) {
+		ensureMutableConfig();
+		this.sigProvider = (null == sigProvider || sigProvider.isBlank()) ? null : sigProvider.trim();
 	}
 
 	public void setCertPathAlgorithm(String certPathAlgorithm) {

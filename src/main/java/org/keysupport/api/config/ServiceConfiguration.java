@@ -130,7 +130,39 @@ public class ServiceConfiguration {
 				certPathAlgorithm, intermediateValidateOnLoad, intermediateRevocationEnabled, revalidateIntervalSeconds,
 				validationCacheEnabled, validationCacheSuccessTtlSeconds, validationCacheInvalidTtlSeconds,
 				ValidationCacheSingleton.DEFAULT_INDETERMINATE_FAIL_TTL_SECONDS,
-				validationCacheMaxEntries, validationCacheCompactAuditLogging);
+				validationCacheMaxEntries, validationCacheCompactAuditLogging, "");
+	}
+
+	public ServiceConfiguration(
+			String polUri,
+			String intermediatesUri,
+			int maxPathLen,
+			boolean systemLogEnabled,
+			String systemLogFile,
+			boolean aiaChase,
+			String allowedAiaLocations,
+			boolean revocationEnabled,
+			boolean revocationEeOnly,
+			boolean ocspEnabled,
+			boolean crlEnabled,
+			int crlMaxSize,
+			String certPathProvider,
+			String certPathAlgorithm,
+			boolean intermediateValidateOnLoad,
+			boolean intermediateRevocationEnabled,
+			long revalidateIntervalSeconds,
+			boolean validationCacheEnabled,
+			long validationCacheSuccessTtlSeconds,
+			long validationCacheInvalidTtlSeconds,
+			long validationCacheIndeterminateFailTtlSeconds,
+			int validationCacheMaxEntries,
+			boolean validationCacheCompactAuditLogging) {
+		this(polUri, intermediatesUri, maxPathLen, systemLogEnabled, systemLogFile, aiaChase, allowedAiaLocations,
+				revocationEnabled, revocationEeOnly, ocspEnabled, crlEnabled, crlMaxSize, certPathProvider,
+				certPathAlgorithm, intermediateValidateOnLoad, intermediateRevocationEnabled, revalidateIntervalSeconds,
+				validationCacheEnabled, validationCacheSuccessTtlSeconds, validationCacheInvalidTtlSeconds,
+				validationCacheIndeterminateFailTtlSeconds,
+				validationCacheMaxEntries, validationCacheCompactAuditLogging, "");
 	}
 
 	@Autowired
@@ -157,7 +189,8 @@ public class ServiceConfiguration {
 			@Value("${service.validation.cache.affirmatively-invalid-ttl-seconds:-1}") long validationCacheInvalidTtlSeconds,
 			@Value("${service.validation.cache.indeterminate-fail-ttl-seconds:120}") long validationCacheIndeterminateFailTtlSeconds,
 			@Value("${service.validation.cache.max-entries:10000}") int validationCacheMaxEntries,
-			@Value("${service.validation.cache.compact-audit-logging:true}") boolean validationCacheCompactAuditLogging) {
+			@Value("${service.validation.cache.compact-audit-logging:true}") boolean validationCacheCompactAuditLogging,
+			@Value("${service.validation.pkix.sig-provider:}") String sigProvider) {
 		/*
 		 * Ensure PQC/FIPS JSSE properties are initialized before any outbound HTTPS fetches
 		 */
@@ -183,6 +216,7 @@ public class ServiceConfiguration {
 		policy.setCrlMaxSize(crlMaxSize);
 		policy.setCertPathProvider(certPathProvider);
 		policy.setCertPathAlgorithm(certPathAlgorithm);
+		policy.setSigProvider(sigProvider);
 		policy.setIntermediateValidateOnLoad(intermediateValidateOnLoad);
 		policy.setIntermediateRevocationEnabled(intermediateRevocationEnabled);
 		policy.lockConfiguration();

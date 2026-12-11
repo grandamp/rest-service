@@ -162,8 +162,13 @@ public class VssGraphEndpoint {
 					continue;
 				}
 				X509Certificate issuer = issuerEntry.getValue();
+				String sigProvider = ValidationPoliciesSingleton.getInstance().getSigProvider();
 				try {
-					child.verify(issuer.getPublicKey(), JCE_PROVIDER);
+					if (null != sigProvider && !sigProvider.isBlank()) {
+						child.verify(issuer.getPublicKey(), sigProvider);
+					} else {
+						child.verify(issuer.getPublicKey());
+					}
 					String edgeKey = issuerId + "->" + childId;
 					if (seenEdges.add(edgeKey)) {
 						allEdges.add(Map.of("source", issuerId, "target", childId));
@@ -295,7 +300,10 @@ public class VssGraphEndpoint {
 			return new PathValidationOutcome("Invalid PKIX parameters: " + e.getLocalizedMessage(), List.of(), List.of());
 		}
 
-		params.setSigProvider(JCE_PROVIDER);
+		String sigProvider = policies.getSigProvider();
+		if (null != sigProvider && !sigProvider.isBlank()) {
+			params.setSigProvider(sigProvider);
+		}
 		params.setDate(now);
 		if (null != policy.userPolicySet) {
 			params.setInitialPolicies(new HashSet<>(policy.userPolicySet));

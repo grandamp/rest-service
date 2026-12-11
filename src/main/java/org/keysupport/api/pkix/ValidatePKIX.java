@@ -185,7 +185,10 @@ public class ValidatePKIX {
 					Map.of("error", "Internal Validation Error", "stacktrace", LoggingUtil.stackTraceToString(e))));
 			throw new ServiceException("Internal Validation Error");
 		}
-		params.setSigProvider(JCE_PROVIDER);
+		String sigProvider = policies.getSigProvider();
+		if (null != sigProvider && !sigProvider.isBlank()) {
+			params.setSigProvider(sigProvider);
+		}
 		params.setDate(now);
 		params.setInitialPolicies(new HashSet<>(valPol.userPolicySet));
 		params.setPolicyMappingInhibited(valPol.inhibitPolicyMapping);
@@ -266,7 +269,7 @@ public class ValidatePKIX {
 					fail.invalidityReasonText = e.getLocalizedMessage();
 				}
 			} else {
-				boolean selfSigned = X509Util.isSelfSigned(cert, JCE_PROVIDER);
+				boolean selfSigned = X509Util.isSelfSigned(cert, sigProvider);
 				fail.isAffirmativelyInvalid = selfSigned;
 				fail.invalidityReasonText = e.getLocalizedMessage();
 				if (!selfSigned) {
