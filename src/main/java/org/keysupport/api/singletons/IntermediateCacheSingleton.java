@@ -416,7 +416,10 @@ public class IntermediateCacheSingleton {
 			return "Invalid PKIX parameters: " + e.getLocalizedMessage();
 		}
 
-		params.setSigProvider(JCE_PROVIDER);
+		String sigProvider = policies.getSigProvider();
+		if (null != sigProvider && !sigProvider.isBlank()) {
+			params.setSigProvider(sigProvider);
+		}
 		params.setDate(now);
 		if (null != policy.userPolicySet) {
 			params.setInitialPolicies(new HashSet<>(policy.userPolicySet));
@@ -510,7 +513,10 @@ public class IntermediateCacheSingleton {
 		} catch (InvalidAlgorithmParameterException e) {
 			return "Invalid PKIX parameters: " + e.getLocalizedMessage();
 		}
-		params.setSigProvider(JCE_PROVIDER);
+		String sigProvider = policies.getSigProvider();
+		if (null != sigProvider && !sigProvider.isBlank()) {
+			params.setSigProvider(sigProvider);
+		}
 		params.setDate(now);
 		if (null != policy.userPolicySet) {
 			params.setInitialPolicies(new HashSet<>(policy.userPolicySet));
