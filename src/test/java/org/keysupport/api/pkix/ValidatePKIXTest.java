@@ -243,7 +243,7 @@ class ValidatePKIXTest {
 			VssResponse caMissingFromStore = ValidatePKIX.validate(interCert, "x5t-ca", valPol, validNow);
 			assertTrue(caMissingFromStore.isCA);
 			assertInstanceOf(Success.class, caMissingFromStore.validationResult);
-			org.mockito.Mockito.verify(cacheMock).addIntermediate(interCert);
+			org.mockito.Mockito.verify(cacheMock).addIntermediate(interCert, valPol);
 
 			// Expired & not-yet-valid fail before discovery; 2 valid paths + 5 discovery failures ran
 			assertEquals(2L, pkixMetrics.getDiscoverySuccessCount());

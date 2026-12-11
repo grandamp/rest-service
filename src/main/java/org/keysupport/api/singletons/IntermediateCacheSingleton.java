@@ -182,6 +182,18 @@ public class IntermediateCacheSingleton {
 	 * @return {@code true} if the certificate was accepted into the cache
 	 */
 	public boolean addIntermediate(X509Certificate cert) {
+		return addIntermediate(cert, ValidationPoliciesSingleton.getInstance().getDefaultPolicy());
+	}
+
+	/**
+	 * Attempt to add a single intermediate certificate to the cache. The
+	 * certificate is admitted only if it is a currently valid CA certificate
+	 * that validates under the supplied validation policy (falling back to the
+	 * default policy when {@code policy} is {@code null}).
+	 *
+	 * @return {@code true} if the certificate was accepted into the cache
+	 */
+	public boolean addIntermediate(X509Certificate cert, ValidationPolicy policy) {
 		if (null == cert) {
 			return false;
 		}
@@ -195,15 +207,15 @@ public class IntermediateCacheSingleton {
 				return false;
 			}
 			ValidationPoliciesSingleton policies = ValidationPoliciesSingleton.getInstance();
-			ValidationPolicy defaultPolicy = policies.getDefaultPolicy();
-			if (null == defaultPolicy) {
-				logExcluded(cert, "No default validation policy configured");
+			ValidationPolicy targetPolicy = null != policy ? policy : policies.getDefaultPolicy();
+			if (null == targetPolicy) {
+				logExcluded(cert, "No validation policy configured");
 				return false;
 			}
 			CertStore currentStore = null != this.intermediateStore
 					? this.intermediateStore
 					: createCertStore(this.cachedCerts, policies);
-			String failureReason = validateAgainstPolicies(cert, List.of(defaultPolicy), currentStore, policies, now);
+			String failureReason = validateAgainstPolicies(cert, List.of(targetPolicy), currentStore, policies, now);
 			if (null != failureReason) {
 				logExcluded(cert, failureReason);
 				return false;
