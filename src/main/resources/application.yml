@@ -64,9 +64,6 @@ service:
       max-entries: 10000
       compact-audit-logging: true
 logging:
-  pattern:
-    console: "{\"time\": \"%d\", \"level\": \"%p\", \"class\": \"%logger{63}\", \"message\": %m}%n"
-    file: "{\"time\": \"%d\", \"level\": \"%p\", \"class\": \"%logger{63}\", \"message\": %m}%n"
   level:
     org.apache.catalina.core: OFF
     org.springframework: OFF
