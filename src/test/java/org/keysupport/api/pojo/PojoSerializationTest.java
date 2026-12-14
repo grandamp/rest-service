@@ -58,12 +58,18 @@ class PojoSerializationTest {
 	@Test
 	void validationPolicies_roundTripRealDocument() throws Exception {
 		ValidationPolicies policies = MAPPER.readValue(policiesJson, ValidationPolicies.class);
-		assertEquals(4, policies.validationPolicies.size());
+		assertEquals(5, policies.validationPolicies.size());
 
 		ValidationPolicy keysupport = policies.validationPolicies.get(3);
 		assertEquals("1.3.6.1.4.1.15599.10.1", keysupport.validationPolicyId);
 		assertEquals("keysupport-default", keysupport.validationPolicyName);
 		assertEquals(8, keysupport.trustAnchors.size());
+
+		ValidationPolicy keysupportCardAuth = policies.validationPolicies.get(4);
+		assertEquals("1.3.6.1.4.1.15599.10.10", keysupportCardAuth.validationPolicyId);
+		assertEquals("keysupport-cardauth", keysupportCardAuth.validationPolicyName);
+		assertEquals(8, keysupportCardAuth.trustAnchors.size());
+		assertEquals(8, keysupportCardAuth.userPolicySet.size());
 
 		ValidationPolicy aal3 = policies.validationPolicies.get(1);
 		assertEquals("2.16.840.1.101.10.2.18.2.1.4", aal3.validationPolicyId);
