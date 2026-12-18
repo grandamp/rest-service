@@ -461,10 +461,24 @@ public class IntermediateCacheSingleton {
 		try {
 			builderResult = (PKIXCertPathBuilderResult) cpb.build(params);
 		} catch (CertPathBuilderException e) {
-			if (checkRevocation && !isRevokedFailure(e)
-					&& null == validateWithoutRevocation(cert, policy, taList, selector, intermediateStore, policies, now)) {
-				logSoftFail(cert, policy, null != rc ? rc.getSoftFailExceptions() : List.of(), e);
-				return null;
+			if (checkRevocation && !isRevokedFailure(e)) {
+				PKIXCertPathBuilderResult fallbackResult = buildPathWithoutRevocation(
+						taList, selector, intermediateStore, policy, policies, now);
+				if (null != fallbackResult) {
+					try {
+						cpv.validate(fallbackResult.getCertPath(), params);
+						logSoftFail(cert, policy, null != rc ? rc.getSoftFailExceptions() : List.of(), e);
+						return null;
+					} catch (CertPathValidatorException ve) {
+						if (isRevokedFailure(ve)) {
+							return ve.getLocalizedMessage();
+						}
+						logSoftFail(cert, policy, null != rc ? rc.getSoftFailExceptions() : List.of(), ve);
+						return null;
+					} catch (InvalidAlgorithmParameterException ve) {
+						return ve.getLocalizedMessage();
+					}
+				}
 			}
 			Throwable cause = e.getCause();
 			if (null != cause && null != cause.getMessage()) {
@@ -490,6 +504,49 @@ public class IntermediateCacheSingleton {
 			return e.getLocalizedMessage();
 		} catch (InvalidAlgorithmParameterException e) {
 			return e.getLocalizedMessage();
+		}
+	}
+
+	private PKIXCertPathBuilderResult buildPathWithoutRevocation(
+			Set<TrustAnchor> taList,
+			X509CertSelector selector,
+			CertStore intermediateStore,
+			ValidationPolicy policy,
+			ValidationPoliciesSingleton policies,
+			Date now) {
+		String provider = null != policies.getCertPathProvider() && !policies.getCertPathProvider().isBlank()
+				? policies.getCertPathProvider()
+				: "SUN";
+		String algorithm = null != policies.getCertPathAlgorithm() && !policies.getCertPathAlgorithm().isBlank()
+				? policies.getCertPathAlgorithm()
+				: "PKIX";
+		PKIXBuilderParameters params;
+		try {
+			params = new PKIXBuilderParameters(taList, selector);
+		} catch (InvalidAlgorithmParameterException e) {
+			return null;
+		}
+		String sigProvider = policies.getSigProvider();
+		if (null != sigProvider && !sigProvider.isBlank()) {
+			params.setSigProvider(sigProvider);
+		}
+		params.setDate(now);
+		if (null != policy.userPolicySet) {
+			params.setInitialPolicies(new HashSet<>(policy.userPolicySet));
+		}
+		params.setPolicyMappingInhibited(policy.inhibitPolicyMapping);
+		params.setExplicitPolicyRequired(policy.requireExplicitPolicy);
+		params.setAnyPolicyInhibited(policy.inhibitAnyPolicy);
+		params.setMaxPathLength(policies.getMaxPathLen());
+		params.setRevocationEnabled(false);
+		if (null != intermediateStore) {
+			params.addCertStore(intermediateStore);
+		}
+		try {
+			CertPathBuilder cpb = CertPathBuilder.getInstance(algorithm, provider);
+			return (PKIXCertPathBuilderResult) cpb.build(params);
+		} catch (Exception e) {
+			return null;
 		}
 	}
 
