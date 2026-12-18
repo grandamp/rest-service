@@ -485,6 +485,32 @@ class SingletonsTest {
 			} finally {
 				cacheLogger.detachAppender(listAppender);
 			}
+
+			// Affirmatively revoked parent CA reachable via AIA must reject its child intermediate (not rescue via SOFT_FAIL)
+			byte[] revokedCaBytes = revokedCa.getEncoded();
+			server.createContext("/revoked-ca.cer", ex -> {
+				ex.sendResponseHeaders(200, revokedCaBytes.length);
+				try (OutputStream os = ex.getResponseBody()) {
+					os.write(revokedCaBytes);
+				}
+			});
+			String prevAiaProp = System.getProperty("com.sun.security.enableAIAcaIssuers");
+			System.setProperty("com.sun.security.enableAIAcaIssuers", "true");
+			try {
+				KeyPair childOfRevokedKp = genKeyPair();
+				X509Certificate childOfRevoked = buildCert(
+						"CN=Child Of Revoked CA", childOfRevokedKp,
+						"CN=Revoked CA", revokedKp,
+						BigInteger.valueOf(61), notBefore, longAfter,
+						true, ca1CrlUrl, TEST_CERT_POLICY_OID, base + "/revoked-ca.cer");
+				assertFalse(cache.addIntermediate(childOfRevoked));
+			} finally {
+				if (null == prevAiaProp) {
+					System.clearProperty("com.sun.security.enableAIAcaIssuers");
+				} else {
+					System.setProperty("com.sun.security.enableAIAcaIssuers", prevAiaProp);
+				}
+			}
 		} finally {
 			server.stop(0);
 		}
@@ -507,6 +533,21 @@ class SingletonsTest {
 			boolean isCa,
 			String crlUrl,
 			String policyOid) throws Exception {
+		return buildCert(subjectDn, subjectKp, issuerDn, issuerKp, serial, notBefore, notAfter, isCa, crlUrl, policyOid, null);
+	}
+
+	private static X509Certificate buildCert(
+			String subjectDn,
+			KeyPair subjectKp,
+			String issuerDn,
+			KeyPair issuerKp,
+			BigInteger serial,
+			Date notBefore,
+			Date notAfter,
+			boolean isCa,
+			String crlUrl,
+			String policyOid,
+			String aiaCaIssuersUrl) throws Exception {
 		X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
 				new X500Name(issuerDn),
 				serial,
@@ -531,6 +572,13 @@ class SingletonsTest {
 					new GeneralNames(new GeneralName(GeneralName.uniformResourceIdentifier, crlUrl)));
 			DistributionPoint dp = new DistributionPoint(dpName, null, null);
 			builder.addExtension(Extension.cRLDistributionPoints, false, new CRLDistPoint(new DistributionPoint[] { dp }));
+		}
+		if (null != aiaCaIssuersUrl) {
+			org.bouncycastle.asn1.x509.AccessDescription caIssuers = new org.bouncycastle.asn1.x509.AccessDescription(
+					org.bouncycastle.asn1.x509.AccessDescription.id_ad_caIssuers,
+					new GeneralName(GeneralName.uniformResourceIdentifier, aiaCaIssuersUrl));
+			builder.addExtension(Extension.authorityInfoAccess, false,
+					new org.bouncycastle.asn1.x509.AuthorityInformationAccess(caIssuers));
 		}
 		if (null != policyOid) {
 			ASN1EncodableVector policies = new ASN1EncodableVector();
