@@ -703,6 +703,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span id="graphSource">Graph source: loading…</span>
             <div>
               <button type="button" onclick="showDetails()">Details</button>
+              <button type="button" id="copyLinkBtn" onclick="copyGraphLink()">Copy link</button>
             </div>
           </footer>
         </div>
@@ -1101,6 +1102,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     let viewState = { ca: null, view: 'overview' };
     let historyTrail = [];
     let activePanel = '';
+    let appliedInitialParams = false;
+    const initialUrlParams = new URLSearchParams(window.location.search);
 
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const quantity = (n, singular, plural) => `${n} ${n === 1 ? singular : (plural || singular + 's')}`;
@@ -1309,11 +1312,31 @@ HTML_TEMPLATE = r"""<!doctype html>
       }
       graphData = d;
       const policies = d.policies || [];
+      if (!appliedInitialParams) {
+        const pParam = initialUrlParams.get('policy');
+        const aParam = initialUrlParams.get('anchor');
+        if (pParam && policies.some(p => p.validationPolicyId === pParam)) {
+          activePolicyId = pParam;
+        }
+        if (aParam) {
+          activeAnchorId = aParam;
+        }
+      }
       if (!activePolicyId || !policies.some(p => p.validationPolicyId === activePolicyId)) {
         activePolicyId = policies[0]?.validationPolicyId || null;
       }
       renderPolicyBar();
       buildModelForActivePolicy();
+      if (!appliedInitialParams) {
+        appliedInitialParams = true;
+        const caParam = initialUrlParams.get('ca');
+        const viewParam = initialUrlParams.get('view');
+        if (caParam && model && model.nodes.has(caParam)) {
+          viewState = { ca: caParam, view: viewParam === 'overview' ? 'overview' : 'focus' };
+          updateNavButtons();
+          renderSurface();
+        }
+      }
       document.getElementById('graphSource').textContent =
         `Telemetry: ${d.telemetrySource || 'actuator/vssgraph'} · ${d.nodeCount || 0} total CAs · ${d.edgeCount || 0} verified links`;
     }
@@ -1519,7 +1542,52 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `M${sp.x},${sp.y} C${cx + Math.cos(s.angle) * mid},${cy + Math.sin(s.angle) * mid} ${cx + Math.cos(t.angle) * mid},${cy + Math.sin(t.angle) * mid} ${tp.x},${tp.y}`;
     }
 
+    function buildShareUrl() {
+      const url = new URL(window.location.href);
+      if (activePolicyId) url.searchParams.set('policy', activePolicyId);
+      else url.searchParams.delete('policy');
+      if (activeAnchorId) url.searchParams.set('anchor', activeAnchorId);
+      else url.searchParams.delete('anchor');
+      const ca = viewState.ca || model?.anchor;
+      if (ca) url.searchParams.set('ca', ca);
+      else url.searchParams.delete('ca');
+      if (viewState.view && viewState.view !== 'overview') url.searchParams.set('view', viewState.view);
+      else url.searchParams.delete('view');
+      return url.toString();
+    }
+
+    function syncUrlState() {
+      if (!activePolicyId) return;
+      history.replaceState(null, '', buildShareUrl());
+    }
+
+    async function copyGraphLink() {
+      const url = buildShareUrl();
+      const btn = document.getElementById('copyLinkBtn');
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = url;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        if (btn) {
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = 'Copy link'; }, 1800);
+        }
+      } catch {
+        window.prompt('Copy link to this authority:', url);
+      }
+    }
+
     function renderSurface() {
+      syncUrlState();
       const surface = document.getElementById('surface');
       if (!model || !model.anchor) {
         surface.innerHTML = '<div style="padding:24px;color:var(--muted)">No authorities loaded for this policy.</div>';
