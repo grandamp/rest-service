@@ -92,4 +92,4 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,vssgraph
+        include: health,info,metrics,prometheus,vssgraph
