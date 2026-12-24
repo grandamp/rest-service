@@ -162,7 +162,7 @@ final class HTTPClientUrlConnection {
 			HttpRequest request = builder.build();
 			try {
 				response = HTTPClientSingleton.getInstance().sendAndMeasure(request, effectiveMethod, uri,
-						getRequestProperty("Content-Type"));
+						getRequestProperty("Content-Type"), getRequestProperty("Accept"));
 			} catch (IOException e) {
 				failure = e;
 				throw e;

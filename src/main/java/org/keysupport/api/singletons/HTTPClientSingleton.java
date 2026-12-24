@@ -132,10 +132,10 @@ public class HTTPClientSingleton {
 		}
 	}
 
-	HttpResponse<byte[]> sendAndMeasure(HttpRequest request, String method, URI uri, String contentType)
-			throws IOException {
+	HttpResponse<byte[]> sendAndMeasure(HttpRequest request, String method, URI uri, String contentType,
+			String acceptHeader) throws IOException {
 		long startNanos = System.nanoTime();
-		String type = classifyFetchType(uri, method, contentType);
+		String type = classifyFetchType(uri, method, contentType, acceptHeader);
 		String scheme = null != uri && null != uri.getScheme() ? uri.getScheme().toLowerCase(Locale.ROOT) : "unknown";
 		String effectiveMethod = null != method ? method.toUpperCase(Locale.ROOT) : "GET";
 		String statusTag = "error";
@@ -215,12 +215,16 @@ public class HTTPClientSingleton {
 		}
 	}
 
-	static String classifyFetchType(URI uri, String method, String contentType) {
+	static String classifyFetchType(URI uri, String method, String contentType, String acceptHeader) {
+		String host = null != uri && null != uri.getHost() ? uri.getHost().toLowerCase(Locale.ROOT) : "";
+		String path = null != uri && null != uri.getPath() ? uri.getPath().toLowerCase(Locale.ROOT) : "";
 		if ("POST".equalsIgnoreCase(method)
-				|| (null != contentType && contentType.toLowerCase(Locale.ROOT).contains("ocsp-request"))) {
+				|| (null != contentType && contentType.toLowerCase(Locale.ROOT).contains("ocsp-request"))
+				|| (null != acceptHeader && acceptHeader.toLowerCase(Locale.ROOT).contains("ocsp-response"))
+				|| host.startsWith("ocsp.")
+				|| path.contains("/ocsp")) {
 			return "ocsp";
 		}
-		String path = null != uri && null != uri.getPath() ? uri.getPath().toLowerCase(Locale.ROOT) : "";
 		if (path.endsWith(".crl") || path.contains("/crl")) {
 			return "crl";
 		}
@@ -268,7 +272,7 @@ public class HTTPClientSingleton {
 				.build();
 		HttpResponse<byte[]> response;
 		try {
-			response = sendAndMeasure(request, "GET", uri, null);
+			response = sendAndMeasure(request, "GET", uri, null, mimeType);
 		} catch (IOException e) {
 			return null;
 		}

@@ -99,12 +99,20 @@ class HTTPClientUrlHandlerTest {
 		assertEquals(200, ocspConn.getResponseCode());
 		assertEquals("ocsp-ok-4", new String(ocspConn.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
 
-		// 4. Verify Micrometer metrics recorded for CRL (200 + 304) and OCSP (200)
+		// 4. OCSP GET (RFC 6960 / com.sun.security.ocsp.useget=true)
+		HttpURLConnection ocspGetConn = (HttpURLConnection) URI.create("http://127.0.0.1:" + port + "/ocsp/MFkw")
+				.toURL().openConnection();
+		ocspGetConn.setRequestProperty("Accept", "application/ocsp-response");
+		assertEquals(200, ocspGetConn.getResponseCode());
+
+		// 5. Verify Micrometer metrics recorded for CRL (200 + 304) and OCSP (POST + GET)
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
 				.tag("type", "crl").tag("status", "200").timer().count());
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
 				.tag("type", "crl").tag("status", "304").timer().count());
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
-				.tag("type", "ocsp").tag("status", "200").timer().count());
+				.tag("type", "ocsp").tag("method", "POST").tag("status", "200").timer().count());
+		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
+				.tag("type", "ocsp").tag("method", "GET").tag("status", "200").timer().count());
 	}
 }
