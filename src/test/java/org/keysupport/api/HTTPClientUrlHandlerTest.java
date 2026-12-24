@@ -107,7 +107,7 @@ class HTTPClientUrlHandlerTest {
 
 		// 5. Verify Micrometer metrics recorded for CRL (200 + 304) and OCSP (POST + GET)
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
-				.tag("type", "crl").tag("status", "200").timer().count());
+				.tag("type", "crl").tag("host", "127.0.0.1").tag("status", "200").timer().count());
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
 				.tag("type", "crl").tag("status", "304").timer().count());
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)

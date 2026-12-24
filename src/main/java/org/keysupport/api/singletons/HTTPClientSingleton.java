@@ -137,6 +137,7 @@ public class HTTPClientSingleton {
 		long startNanos = System.nanoTime();
 		String type = classifyFetchType(uri, method, contentType, acceptHeader);
 		String scheme = null != uri && null != uri.getScheme() ? uri.getScheme().toLowerCase(Locale.ROOT) : "unknown";
+		String host = null != uri && null != uri.getHost() ? uri.getHost().toLowerCase(Locale.ROOT) : "unknown";
 		String effectiveMethod = null != method ? method.toUpperCase(Locale.ROOT) : "GET";
 		String statusTag = "error";
 		long bytes = 0L;
@@ -161,7 +162,7 @@ public class HTTPClientSingleton {
 			throw new IOException("HTTP request failed for " + uri, e);
 		} finally {
 			long elapsedNanos = System.nanoTime() - startNanos;
-			recordFetchMetrics(type, scheme, effectiveMethod, statusTag, elapsedNanos, bytes);
+			recordFetchMetrics(type, scheme, host, effectiveMethod, statusTag, elapsedNanos, bytes);
 		}
 	}
 
@@ -192,12 +193,13 @@ public class HTTPClientSingleton {
 		}
 	}
 
-	private void recordFetchMetrics(String type, String scheme, String method, String status, long elapsedNanos,
-			long bytes) {
+	private void recordFetchMetrics(String type, String scheme, String host, String method, String status,
+			long elapsedNanos, long bytes) {
 		for (MeterRegistry registry : boundRegistries.keySet()) {
 			Timer.builder(METRIC_HTTP_FETCH)
 					.tag("type", type)
 					.tag("scheme", scheme)
+					.tag("host", host)
 					.tag("method", method)
 					.tag("status", status)
 					.description("Outbound HTTP/HTTPS fetch duration (AIA, CRL, OCSP, bundle, policy)")
@@ -208,6 +210,7 @@ public class HTTPClientSingleton {
 			if (bytes > 0) {
 				Counter.builder(METRIC_HTTP_BYTES)
 						.tag("type", type)
+						.tag("host", host)
 						.description("Outbound HTTP/HTTPS payload bytes received")
 						.register(registry)
 						.increment(bytes);
