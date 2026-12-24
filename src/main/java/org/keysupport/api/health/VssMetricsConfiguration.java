@@ -1,6 +1,7 @@
 package org.keysupport.api.health;
 
 import org.keysupport.api.pojo.vss.ValidationPolicies;
+import org.keysupport.api.singletons.HTTPClientSingleton;
 import org.keysupport.api.singletons.IntermediateCacheSingleton;
 import org.keysupport.api.singletons.PkixMetricsSingleton;
 import org.keysupport.api.singletons.ValidationCacheSingleton;
@@ -46,6 +47,7 @@ public class VssMetricsConfiguration {
 			}).description("Number of loaded validation policies").register(registry);
 
 			PkixMetricsSingleton.getInstance().bindTo(registry);
+			HTTPClientSingleton.getInstance().bindTo(registry);
 		};
 	}
 }
