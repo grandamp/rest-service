@@ -182,5 +182,76 @@ class ObservabilityServerTest(unittest.TestCase):
             self.assertEqual(2, graph["nodeCount"])
 
 
+    def test_collect_status_skips_missing_metrics_and_collects_http_repos(self):
+        class RepoMockHandler(BaseHTTPRequestHandler):
+            seen_paths = []
+            def do_GET(self):
+                RepoMockHandler.seen_paths.append(self.path)
+                routes = {
+                    "/actuator/health/liveness": {"status": "UP"},
+                    "/actuator/health/readiness": {"status": "UP"},
+                    "/actuator/metrics": {
+                        "names": [
+                            "vss.policies.loaded",
+                            "vss.intermediates.cached",
+                            "vss.http.fetch",
+                            "vss.http.bytes",
+                        ]
+                    },
+                    "/actuator/metrics/vss.policies.loaded": {"measurements": [{"value": 3.0}]},
+                    "/actuator/metrics/vss.intermediates.cached": {"measurements": [{"value": 232.0}]},
+                    "/actuator/metrics/vss.http.fetch": {
+                        "availableTags": [
+                            {"tag": "host", "values": ["repo.fpki.gov"]},
+                            {"tag": "status", "values": ["200", "4xx"]},
+                        ],
+                        "measurements": [{"statistic": "COUNT", "value": 5.0}],
+                    },
+                    "/actuator/metrics/vss.http.fetch?tag=host:repo.fpki.gov": {
+                        "measurements": [
+                            {"statistic": "COUNT", "value": 5.0},
+                            {"statistic": "TOTAL_TIME", "value": 0.250},
+                            {"statistic": "MAX", "value": 0.100},
+                        ]
+                    },
+                    "/actuator/metrics/vss.http.bytes?tag=host:repo.fpki.gov": {
+                        "measurements": [{"value": 18649.0}]
+                    },
+                    "/actuator/metrics/vss.http.fetch?tag=host:repo.fpki.gov&tag=status:4xx": {
+                        "measurements": [{"statistic": "COUNT", "value": 1.0}]
+                    },
+                }
+                body = routes.get(self.path)
+                if body is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                raw = json.dumps(body).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            def log_message(self, format, *args):
+                return
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), RepoMockHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}"
+            status = obs_server.collect_status(base_url=url, force=True)
+            self.assertIn("repo.fpki.gov", status["httpRepos"])
+            repo = status["httpRepos"]["repo.fpki.gov"]
+            self.assertEqual(repo["count"], 5)
+            self.assertEqual(repo["bytes"], 18649)
+            self.assertEqual(repo["errors"], 1)
+            # Verify missing meters were skipped without hitting Actuator
+            self.assertNotIn("/actuator/metrics/vss.pkix.path.discovery", RepoMockHandler.seen_paths)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()
