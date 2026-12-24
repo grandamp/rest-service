@@ -224,7 +224,7 @@ public class HTTPClientSingleton {
 		if ("POST".equalsIgnoreCase(method)
 				|| (null != contentType && contentType.toLowerCase(Locale.ROOT).contains("ocsp-request"))
 				|| (null != acceptHeader && acceptHeader.toLowerCase(Locale.ROOT).contains("ocsp-response"))
-				|| host.startsWith("ocsp.")
+				|| host.contains("ocsp")
 				|| path.contains("/ocsp")) {
 			return "ocsp";
 		}

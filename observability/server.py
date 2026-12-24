@@ -16,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 PORT = int(os.environ.get("PORT", "8099"))
 BIND_HOST = os.environ.get("BIND_HOST", "0.0.0.0")
@@ -115,22 +115,42 @@ def _fetch_percentile_ms(base_url, metric_name, outcome, phi):
     return _finite_ms(measurements[0].get("value"))
 
 
-def collect_pkix_timers(target, track_interval=True):
+def _available_metric_names(target):
+    payload = _fetch_optional_json(target, "/actuator/metrics", timeout=4)
+    if not payload or not isinstance(payload.get("names"), list):
+        return None
+    return set(payload["names"])
+
+
+def _available_tag_values(payload, tag_name):
+    for tag in (payload or {}).get("availableTags") or []:
+        if tag.get("tag") == tag_name:
+            return list(tag.get("values") or [])
+    return []
+
+
+def collect_pkix_timers(target, track_interval=True, available_metrics=None):
     phases = {}
     available = False
     for phase_key, metric_name in PKIX_TIMER_METRICS.items():
+        if available_metrics is not None and metric_name not in available_metrics:
+            continue
         agg_payload = _fetch_optional_json(target, f"/actuator/metrics/{metric_name}", timeout=4)
         if agg_payload is None:
             continue
         available = True
         phase_data = _parse_timer_payload(agg_payload)
+        outcomes = _available_tag_values(agg_payload, "outcome") or ["success", "fail"]
+        has_percentiles = available_metrics is None or f"{metric_name}.percentile" in available_metrics
         for outcome in ("success", "fail"):
+            if outcome not in outcomes:
+                continue
             out_payload = _fetch_optional_json(
                 target, f"/actuator/metrics/{metric_name}?tag=outcome:{outcome}", timeout=4
             )
             if out_payload is not None:
                 out_data = _parse_timer_payload(out_payload)
-                if out_data["count"] > 0:
+                if out_data["count"] > 0 and has_percentiles:
                     phis = ("0.5", "0.95", "0.99") if outcome == "success" else ("0.95",)
                     for phi in phis:
                         p_ms = _fetch_percentile_ms(target, metric_name, outcome, phi)
@@ -177,11 +197,13 @@ def collect_pkix_timers(target, track_interval=True):
         "available": True,
         "discovery": disc,
         "validation": val,
-        "indeterminate": collect_indeterminate_failures(target),
+        "indeterminate": collect_indeterminate_failures(target, available_metrics=available_metrics),
     }
 
 
-def collect_indeterminate_failures(target):
+def collect_indeterminate_failures(target, available_metrics=None):
+    if available_metrics is not None and INDETERMINATE_METRIC not in available_metrics:
+        return {"available": False}
     agg = _fetch_optional_json(target, f"/actuator/metrics/{INDETERMINATE_METRIC}", timeout=4)
     if agg is None:
         return {"available": False}
@@ -201,6 +223,48 @@ def collect_indeterminate_failures(target):
         "total": total,
         "categories": categories,
     }
+
+
+def collect_http_repo_metrics(target, available_metrics=None):
+    if available_metrics is not None and "vss.http.fetch" not in available_metrics:
+        return {}
+    agg = _fetch_optional_json(target, "/actuator/metrics/vss.http.fetch", timeout=4)
+    if agg is None:
+        return {}
+    hosts = _available_tag_values(agg, "host")
+    if not hosts:
+        return {}
+    statuses = set(_available_tag_values(agg, "status"))
+    err_statuses = [s for s in ("4xx", "5xx", "error") if s in statuses]
+    has_bytes = available_metrics is None or "vss.http.bytes" in available_metrics
+    repos = {}
+    for host in hosts:
+        qhost = quote(host, safe="")
+        hp = _fetch_optional_json(target, f"/actuator/metrics/vss.http.fetch?tag=host:{qhost}", timeout=4)
+        if hp is None:
+            continue
+        entry = _parse_timer_payload(hp)
+        total_bytes = 0
+        if has_bytes:
+            bp = _fetch_optional_json(target, f"/actuator/metrics/vss.http.bytes?tag=host:{qhost}", timeout=4)
+            bm = (bp or {}).get("measurements") or []
+            if bm:
+                total_bytes = int(round(float(bm[0].get("value", 0.0))))
+        err_count = 0
+        for st in err_statuses:
+            ep = _fetch_optional_json(
+                target, f"/actuator/metrics/vss.http.fetch?tag=host:{qhost}&tag=status:{st}", timeout=4
+            )
+            if ep is not None:
+                err_count += _parse_timer_payload(ep)["count"]
+        repos[host] = {
+            "count": entry["count"],
+            "avgMs": entry["avgMs"],
+            "maxMs": entry["maxMs"],
+            "bytes": total_bytes,
+            "errors": err_count,
+        }
+    return repos
 
 
 def collect_status(base_url=None, force=False):
@@ -226,8 +290,12 @@ def collect_status(base_url=None, force=False):
         errors.append(f"readiness: {exc}")
         print(f"[observability] readiness fetch error ({target}): {exc}", file=sys.stderr, flush=True)
 
+    available_metrics = _available_metric_names(target)
     metrics = {}
     for name in METRICS_NAMES:
+        if available_metrics is not None and name not in available_metrics:
+            metrics[name] = 0.0
+            continue
         try:
             payload = fetch_json(target, f"/actuator/metrics/{name}", timeout=4)
             measurements = payload.get("measurements") or []
@@ -236,16 +304,23 @@ def collect_status(base_url=None, force=False):
             errors.append(f"{name}: {exc}")
 
     try:
-        pkix = collect_pkix_timers(target, track_interval=(base_url is None))
+        pkix = collect_pkix_timers(target, track_interval=(base_url is None), available_metrics=available_metrics)
     except Exception as exc:
         pkix = {"available": False}
         errors.append(f"pkix: {exc}")
+
+    try:
+        http_repos = collect_http_repo_metrics(target, available_metrics=available_metrics)
+    except Exception as exc:
+        http_repos = {}
+        errors.append(f"httpRepos: {exc}")
 
     data = {
         "liveness": liveness,
         "readiness": readiness,
         "metrics": metrics,
         "pkix": pkix,
+        "httpRepos": http_repos,
         "collectedAt": int(now),
     }
     if errors:
@@ -1320,11 +1395,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       }
     }
 
+    let latestStatus = null;
     async function refreshStatus() {
       try {
         const res = await fetch('./api/status', { cache: 'no-store' });
         const d = await res.json();
         if (d.error) throw new Error(d.error);
+        latestStatus = d;
         const m = d.metrics || {};
         const hits = Number(m['vss.validation.cache.hits'] || 0);
         const misses = Number(m['vss.validation.cache.misses'] || 0);
@@ -1887,6 +1964,14 @@ HTML_TEMPLATE = r"""<!doctype html>
           <dt>SIA CA Repository</dt><dd>${esc((n.siaCaRepository || []).join('\n') || 'none')}</dd>
           <dt>CRL Distribution Points</dt><dd>${esc((n.crlDpUrls || []).join('\n') || 'none')}</dd>
         </dl>
+        ${(() => {
+          const urls = [...(n.aiaCaIssuers || []), ...(n.ocspUrls || []), ...(n.siaCaRepository || []), ...(n.crlDpUrls || [])];
+          const hosts = [...new Set(urls.map(u => { try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ''; } }).filter(Boolean))];
+          const repos = (latestStatus && latestStatus.httpRepos) || {};
+          const rows = hosts.filter(h => repos[h]).map(h => ({ host: h, ...repos[h] }));
+          if (!rows.length) return '';
+          return `<h3>Repository HTTP(S) Telemetry</h3><table><thead><tr><th>Host</th><th>Fetches</th><th>Avg</th><th>Max</th><th>Errors</th></tr></thead><tbody>${rows.map(r => `<tr><td><code>${esc(r.host)}</code></td><td>${r.count}</td><td>${r.avgMs} ms</td><td>${r.maxMs} ms</td><td>${r.errors > 0 ? `<strong style="color:var(--bad)">${r.errors}</strong>` : '0'}</td></tr>`).join('')}</tbody></table>`;
+        })()}
         <h3>Issued By</h3>${btnList(iss)}
         <h3>Issued To (${out.length})</h3>${btnList(out)}
       `;
