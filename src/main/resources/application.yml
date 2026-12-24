@@ -29,7 +29,7 @@ service:
       https://raw.githubusercontent.com/grandamp/rest-service/refs/heads/main/configuration/policies.json
   intermediates:
     uri: >-
-      https://www.idmanagement.gov/implement/tools/CACertificatesValidatingToFederalCommonPolicyG2.p7b
+      https://raw.githubusercontent.com/grandamp/rest-service/refs/heads/main/configuration/keysupport-intermediates.p7b
     validate-on-load: true
     revocation-enabled: true
     revalidate-interval-seconds: 3600
