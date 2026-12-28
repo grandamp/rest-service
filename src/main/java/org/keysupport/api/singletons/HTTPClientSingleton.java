@@ -70,6 +70,9 @@ public class HTTPClientSingleton {
 
 	private HTTPClientSingleton() {
 		JettyCustomizer.configureGlobalTlsProperties();
+		if (null == System.getProperty("jdk.httpclient.keepalive.timeout")) {
+			System.setProperty("jdk.httpclient.keepalive.timeout", "10");
+		}
 		this.client = HttpClient.newBuilder()
 				.connectTimeout(CONNECT_TIMEOUT)
 				.followRedirects(HttpClient.Redirect.NORMAL)
@@ -142,7 +145,7 @@ public class HTTPClientSingleton {
 		String statusTag = "error";
 		long bytes = 0L;
 		try {
-			HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+			HttpResponse<byte[]> response = sendWithResetRetry(request, effectiveMethod, uri);
 			int code = response.statusCode();
 			statusTag = classifyStatus(code);
 			if (null != response.body()) {
@@ -164,6 +167,40 @@ public class HTTPClientSingleton {
 			long elapsedNanos = System.nanoTime() - startNanos;
 			recordFetchMetrics(type, scheme, host, effectiveMethod, statusTag, elapsedNanos, bytes);
 		}
+	}
+
+	private HttpResponse<byte[]> sendWithResetRetry(HttpRequest request, String method, URI uri)
+			throws IOException, InterruptedException {
+		try {
+			return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+		} catch (IOException e) {
+			if (("GET".equals(method) || "HEAD".equals(method)) && isTransientSocketReset(e)) {
+				Throwable root = rootCause(e);
+				LOG.warn(LoggingUtil.pojoToJson(Map.of(
+						"event", "HTTP_RETRY_ON_RESET",
+						"uri", null != uri ? uri.toASCIIString() : "",
+						"reason", null != root.getMessage() ? root.getMessage() : root.getClass().getName())));
+				return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+			}
+			throw e;
+		}
+	}
+
+	static boolean isTransientSocketReset(Throwable error) {
+		Throwable current = error;
+		while (null != current) {
+			String msg = current.getMessage();
+			if (null != msg) {
+				String lower = msg.toLowerCase(Locale.ROOT);
+				if (lower.contains("connection reset")
+						|| lower.contains("eof reached while reading")
+						|| lower.contains("broken pipe")) {
+					return true;
+				}
+			}
+			current = current.getCause();
+		}
+		return false;
 	}
 
 	private void recordJsseSession(HttpResponse<byte[]> response) {
@@ -348,8 +385,12 @@ public class HTTPClientSingleton {
 					+ (null != tlsError.getMessage() ? ": " + tlsError.getMessage() : ""));
 		}
 		logPayload.put("uri", null != uri ? uri.toASCIIString() : "");
-		logPayload.put("stacktrace", LoggingUtil.stackTraceToString(error));
-		LOG.error(LoggingUtil.pojoToJson(logPayload));
+		if (null == tlsError && (isTransientSocketReset(error) || error instanceof java.net.http.HttpTimeoutException)) {
+			LOG.warn(LoggingUtil.pojoToJson(logPayload));
+		} else {
+			logPayload.put("stacktrace", LoggingUtil.stackTraceToString(error));
+			LOG.error(LoggingUtil.pojoToJson(logPayload));
+		}
 	}
 
 	private static <T extends Throwable> T findCause(Throwable error, Class<T> targetType) {

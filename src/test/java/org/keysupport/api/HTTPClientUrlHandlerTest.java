@@ -115,4 +115,42 @@ class HTTPClientUrlHandlerTest {
 		assertEquals(1L, registry.get(HTTPClientSingleton.METRIC_HTTP_FETCH)
 				.tag("type", "ocsp").tag("method", "GET").tag("status", "200").timer().count());
 	}
+
+	@Test
+	void sendAndMeasureRetriesOnceOnConnectionReset() throws Exception {
+		java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger(0);
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())) {
+			Thread t = new Thread(() -> {
+				try {
+					try (java.net.Socket s1 = server.accept()) {
+						attempts.incrementAndGet();
+						s1.setSoLinger(true, 0);
+					}
+					try (java.net.Socket s2 = server.accept()) {
+						attempts.incrementAndGet();
+						java.io.BufferedReader br = new java.io.BufferedReader(
+								new java.io.InputStreamReader(s2.getInputStream(), java.nio.charset.StandardCharsets.US_ASCII));
+						String line;
+						while (null != (line = br.readLine()) && !line.isEmpty()) {
+						}
+						byte[] body = "ok".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+						java.io.OutputStream out = s2.getOutputStream();
+						out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n")
+								.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+						out.write(body);
+						out.flush();
+					}
+				} catch (Exception ignored) {
+				}
+			});
+			t.setDaemon(true);
+			t.start();
+			java.net.URI uri = java.net.URI.create("http://127.0.0.1:" + server.getLocalPort() + "/crl/test.crl");
+			byte[] data = HTTPClientSingleton.getInstance().getData(uri, "application/pkix-crl");
+			assertNotNull(data);
+			assertEquals("ok", new String(data, java.nio.charset.StandardCharsets.US_ASCII));
+			assertEquals(2, attempts.get());
+		}
+	}
+
 }
