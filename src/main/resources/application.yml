@@ -30,6 +30,7 @@ service:
   intermediates:
     uri: >-
       https://raw.githubusercontent.com/grandamp/rest-service/refs/heads/main/configuration/keysupport-intermediates.p7b
+    default-policy-id: 1.3.6.1.5.5.7.19.1
     validate-on-load: true
     revocation-enabled: true
     revalidate-interval-seconds: 3600

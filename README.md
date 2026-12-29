@@ -77,7 +77,7 @@ Defaults live in [`src/main/resources/application.yml`](./src/main/resources/app
 
 - `service.policies.uri` — URL to the JSON policy definitions (defaults to [`configuration/policies.json`](./configuration/policies.json)).
 - `service.intermediates.uri` — URL to the CMS/PKCS#7 certs-only intermediate CA bundle (defaults to the FPKI Federal Common Policy G2 bundle).
-- `service.intermediates.validate-on-load`, `revocation-enabled`, `revalidate-interval-seconds` — control startup admission and periodic re-validation of cached intermediates.
+- `service.intermediates.default-policy-id`, `validate-on-load`, `revocation-enabled`, `revalidate-interval-seconds` — control the validation policy OID/name used for startup admission (`1.3.6.1.5.5.7.19.1` by default) and periodic re-validation of cached intermediates.
 - `service.validation.pkix.*` — control `aia-chase`, `allowed-aia-locations`, `max-path-length`, `revocation-enabled`, `revocation-ee-only`, `ocsp-enabled`, `crl-enabled`, and `crl-max-size` (default `52428800` bytes / 50 MiB).
 
 ## Example Use Case: mTLS Client Certificate Validation

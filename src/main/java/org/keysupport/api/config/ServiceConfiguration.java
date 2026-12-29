@@ -165,6 +165,40 @@ public class ServiceConfiguration {
 				validationCacheMaxEntries, validationCacheCompactAuditLogging, "");
 	}
 
+	public ServiceConfiguration(
+			String polUri,
+			String intermediatesUri,
+			int maxPathLen,
+			boolean systemLogEnabled,
+			String systemLogFile,
+			boolean aiaChase,
+			String allowedAiaLocations,
+			boolean revocationEnabled,
+			boolean revocationEeOnly,
+			boolean ocspEnabled,
+			boolean crlEnabled,
+			int crlMaxSize,
+			String certPathProvider,
+			String certPathAlgorithm,
+			boolean intermediateValidateOnLoad,
+			boolean intermediateRevocationEnabled,
+			long revalidateIntervalSeconds,
+			boolean validationCacheEnabled,
+			long validationCacheSuccessTtlSeconds,
+			long validationCacheInvalidTtlSeconds,
+			long validationCacheIndeterminateFailTtlSeconds,
+			int validationCacheMaxEntries,
+			boolean validationCacheCompactAuditLogging,
+			String sigProvider) {
+		this(polUri, intermediatesUri, maxPathLen, systemLogEnabled, systemLogFile, aiaChase, allowedAiaLocations,
+				revocationEnabled, revocationEeOnly, ocspEnabled, crlEnabled, crlMaxSize, certPathProvider,
+				certPathAlgorithm, intermediateValidateOnLoad, intermediateRevocationEnabled, revalidateIntervalSeconds,
+				validationCacheEnabled, validationCacheSuccessTtlSeconds, validationCacheInvalidTtlSeconds,
+				validationCacheIndeterminateFailTtlSeconds,
+				validationCacheMaxEntries, validationCacheCompactAuditLogging, sigProvider,
+				ValidationPoliciesSingleton.DEFAULT_POLICY_OID);
+	}
+
 	@Autowired
 	public ServiceConfiguration(
 			@Value("${service.policies.uri}") String polUri,
@@ -190,7 +224,8 @@ public class ServiceConfiguration {
 			@Value("${service.validation.cache.indeterminate-fail-ttl-seconds:120}") long validationCacheIndeterminateFailTtlSeconds,
 			@Value("${service.validation.cache.max-entries:10000}") int validationCacheMaxEntries,
 			@Value("${service.validation.cache.compact-audit-logging:true}") boolean validationCacheCompactAuditLogging,
-			@Value("${service.validation.pkix.sig-provider:}") String sigProvider) {
+			@Value("${service.validation.pkix.sig-provider:}") String sigProvider,
+			@Value("${service.intermediates.default-policy-id:" + ValidationPoliciesSingleton.DEFAULT_POLICY_OID + "}") String intermediateDefaultPolicyId) {
 		/*
 		 * Ensure PQC/FIPS JSSE properties are initialized before any outbound HTTPS fetches
 		 */
@@ -217,6 +252,7 @@ public class ServiceConfiguration {
 		policy.setCertPathProvider(certPathProvider);
 		policy.setCertPathAlgorithm(certPathAlgorithm);
 		policy.setSigProvider(sigProvider);
+		policy.setIntermediateDefaultPolicyId(intermediateDefaultPolicyId);
 		policy.setIntermediateValidateOnLoad(intermediateValidateOnLoad);
 		policy.setIntermediateRevocationEnabled(intermediateRevocationEnabled);
 		policy.lockConfiguration();
