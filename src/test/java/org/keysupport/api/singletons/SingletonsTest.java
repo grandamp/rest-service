@@ -594,6 +594,74 @@ class SingletonsTest {
 				.getCertificate(builder.build(signer));
 	}
 
+	@Test
+	void validationPoliciesSingleton_respectsConfiguredDefaultPolicyId() throws Exception {
+		ValidationPoliciesSingleton singleton = ValidationPoliciesSingleton.getInstance();
+		var loadedField = ValidationPoliciesSingleton.class.getDeclaredField("policiesLoaded");
+		loadedField.setAccessible(true);
+		var lockedField = ValidationPoliciesSingleton.class.getDeclaredField("configurationLocked");
+		lockedField.setAccessible(true);
+		var policiesField = ValidationPoliciesSingleton.class.getDeclaredField("validationPolicies");
+		policiesField.setAccessible(true);
+		var taField = ValidationPoliciesSingleton.class.getDeclaredField("trustAnchorMap");
+		taField.setAccessible(true);
+
+		var loadedFlag = (java.util.concurrent.atomic.AtomicBoolean) loadedField.get(singleton);
+		var lockedFlag = (java.util.concurrent.atomic.AtomicBoolean) lockedField.get(singleton);
+		boolean wasLoaded = loadedFlag.get();
+		boolean wasLocked = lockedFlag.get();
+		Object prevPolicies = policiesField.get(singleton);
+		Object prevTaMap = taField.get(singleton);
+		String previous = singleton.getIntermediateDefaultPolicyId();
+
+		KeyPair kp = genKeyPair();
+		X509Certificate cert1 = buildCert("CN=Root1", kp, "CN=Root1", kp, BigInteger.ONE,
+				new Date(System.currentTimeMillis() - 60_000), new Date(System.currentTimeMillis() + 3_600_000),
+				true, null, null);
+		String b64 = Base64.getEncoder().encodeToString(cert1.getEncoded());
+		String json = "{\"validationPolicies\":["
+				+ "{\"validationPolicyId\":\"1.3.6.1.5.5.7.19.1\",\"validationPolicyName\":\"default\",\"trustAnchors\":[{\"x509Certificate\":\"" + b64 + "\"}]},"
+				+ "{\"validationPolicyId\":\"1.3.6.1.4.1.15599.10.1\",\"validationPolicyName\":\"keysupport-default\",\"trustAnchors\":[{\"x509Certificate\":\"" + b64 + "\"}]}"
+				+ "]}";
+
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/policies.json", ex -> {
+			byte[] body = json.getBytes(StandardCharsets.UTF_8);
+			ex.getResponseHeaders().add("Content-Type", "application/json");
+			ex.sendResponseHeaders(200, body.length);
+			try (OutputStream os = ex.getResponseBody()) {
+				os.write(body);
+			}
+		});
+		server.start();
+		try {
+			loadedFlag.set(false);
+			lockedFlag.set(false);
+			singleton.updateValidationPolicies("http://127.0.0.1:" + server.getAddress().getPort() + "/policies.json");
+			singleton.setIntermediateDefaultPolicyId(null);
+			assertEquals(ValidationPoliciesSingleton.DEFAULT_POLICY_OID, singleton.getDefaultPolicy().validationPolicyId);
+
+			singleton.setIntermediateDefaultPolicyId("1.3.6.1.4.1.15599.10.1");
+			ValidationPolicy custom = singleton.getDefaultPolicy();
+			assertNotNull(custom);
+			assertEquals("1.3.6.1.4.1.15599.10.1", custom.validationPolicyId);
+
+			singleton.setIntermediateDefaultPolicyId("keysupport-default");
+			assertEquals("1.3.6.1.4.1.15599.10.1", singleton.getDefaultPolicy().validationPolicyId);
+
+			singleton.setIntermediateDefaultPolicyId("1.3.6.1.4.1.15599.99.99");
+			assertNull(singleton.getDefaultPolicy());
+		} finally {
+			lockedFlag.set(false);
+			singleton.setIntermediateDefaultPolicyId(previous);
+			policiesField.set(singleton, prevPolicies);
+			taField.set(singleton, prevTaMap);
+			loadedFlag.set(wasLoaded);
+			lockedFlag.set(wasLocked);
+			server.stop(0);
+		}
+	}
+
 	private static X509CRLHolder buildCrl(
 			String issuerDn,
 			KeyPair issuerKp,

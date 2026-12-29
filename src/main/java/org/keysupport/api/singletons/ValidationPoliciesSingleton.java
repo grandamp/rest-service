@@ -34,7 +34,7 @@ public class ValidationPoliciesSingleton {
 
 	private static final Logger LOG = LoggerFactory.getLogger(ValidationPoliciesSingleton.class);
 	private static final ObjectMapper MAPPER = new ObjectMapper();
-	private static final String DEFAULT_POLICY_OID = "1.3.6.1.5.5.7.19.1";
+	public static final String DEFAULT_POLICY_OID = "1.3.6.1.5.5.7.19.1";
 
 	private final Object initLock = new Object();
 	private final AtomicBoolean policiesLoaded = new AtomicBoolean(false);
@@ -58,6 +58,7 @@ public class ValidationPoliciesSingleton {
 	private volatile String certPathProvider;
 	private volatile String certPathAlgorithm;
 	private volatile String sigProvider;
+	private volatile String intermediateDefaultPolicyId = DEFAULT_POLICY_OID;
 	private volatile boolean intermediateValidateOnLoad = true;
 	private volatile boolean intermediateRevocationEnabled = true;
 
@@ -205,10 +206,20 @@ public class ValidationPoliciesSingleton {
 		if (null == all || null == all.validationPolicies) {
 			return null;
 		}
+		String targetId = (null != this.intermediateDefaultPolicyId && !this.intermediateDefaultPolicyId.isBlank())
+				? this.intermediateDefaultPolicyId.trim()
+				: DEFAULT_POLICY_OID;
 		for (ValidationPolicy policy : all.validationPolicies) {
-			if (DEFAULT_POLICY_OID.equalsIgnoreCase(policy.validationPolicyId)) {
+			if (targetId.equalsIgnoreCase(policy.validationPolicyId)
+					|| targetId.equalsIgnoreCase(policy.validationPolicyName)) {
 				return policy;
 			}
+		}
+		if (!DEFAULT_POLICY_OID.equalsIgnoreCase(targetId)) {
+			LOG.error(LoggingUtil.pojoToJson(Map.of(
+					"error", "Configured service.intermediates.default-policy-id not found in policies",
+					"defaultPolicyId", targetId)));
+			return null;
 		}
 		for (ValidationPolicy policy : all.validationPolicies) {
 			if ("default".equalsIgnoreCase(policy.validationPolicyName)) {
@@ -315,6 +326,17 @@ public class ValidationPoliciesSingleton {
 	public void setCertPathAlgorithm(String certPathAlgorithm) {
 		ensureMutableConfig();
 		this.certPathAlgorithm = certPathAlgorithm;
+	}
+
+	public String getIntermediateDefaultPolicyId() {
+		return intermediateDefaultPolicyId;
+	}
+
+	public void setIntermediateDefaultPolicyId(String intermediateDefaultPolicyId) {
+		ensureMutableConfig();
+		this.intermediateDefaultPolicyId = (null != intermediateDefaultPolicyId && !intermediateDefaultPolicyId.isBlank())
+				? intermediateDefaultPolicyId.trim()
+				: DEFAULT_POLICY_OID;
 	}
 
 	public boolean isIntermediateValidateOnLoad() {
