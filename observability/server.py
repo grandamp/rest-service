@@ -698,6 +698,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     <div class="topbar-actions">
       <button class="btn-top active" data-tab="graph" onclick="switchTab('graph')">Trust Graph by Policy</button>
       <button class="btn-top" data-tab="metrics" onclick="switchTab('metrics')">Telemetry &amp; Metrics</button>
+      <button class="btn-top" id="autoRefreshBtn" onclick="toggleAutoRefresh()">Auto-Refresh: OFF</button>
       <button class="btn-top" onclick="refreshAll(true)">Refresh Now</button>
     </div>
   </header>
@@ -1418,7 +1419,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         renderPkixTelemetry(d.pkix);
         document.getElementById('metricsTable').innerHTML = Object.entries(m)
           .map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td>${esc(v)}</td></tr>`).join('');
-        document.getElementById('updated').textContent = `Live · Auto-refresh 5s · Updated ${new Date().toLocaleTimeString()}`;
+        document.getElementById('updated').textContent = `${autoRefreshEnabled ? 'Live · Auto-refresh 5s' : 'Snapshot · Auto-refresh OFF'} · Updated ${new Date().toLocaleTimeString()}`;
       } catch (e) {
         document.getElementById('updated').textContent = 'Status error: ' + e.message;
       }
@@ -2003,9 +2004,26 @@ HTML_TEMPLATE = r"""<!doctype html>
     });
     window.addEventListener('resize', () => { if (model && !activePanel) renderSurface(); });
 
+    let autoRefreshEnabled = false;
+    let statusTimer = null;
+    let graphTimer = null;
+    function toggleAutoRefresh() {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      const btn = document.getElementById('autoRefreshBtn');
+      if (btn) {
+        btn.textContent = autoRefreshEnabled ? 'Auto-Refresh: ON' : 'Auto-Refresh: OFF';
+        btn.classList.toggle('active', autoRefreshEnabled);
+      }
+      if (autoRefreshEnabled) {
+        refreshAll(false);
+        statusTimer = setInterval(refreshStatus, 5000);
+        graphTimer = setInterval(() => refreshGraph(false), 60000);
+      } else {
+        clearInterval(statusTimer); statusTimer = null;
+        clearInterval(graphTimer); graphTimer = null;
+      }
+    }
     refreshAll();
-    setInterval(refreshStatus, 5000);
-    setInterval(() => refreshGraph(false), 60000);
   </script>
 </body>
 </html>
