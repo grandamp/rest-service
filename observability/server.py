@@ -1964,6 +1964,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           <dt>SIA CA Repository</dt><dd>${esc((n.siaCaRepository || []).join('\n') || 'none')}</dd>
           <dt>CRL Distribution Points</dt><dd>${esc((n.crlDpUrls || []).join('\n') || 'none')}</dd>
         </dl>
+        <div style="margin:8px 0 12px"><a href="/fpkilint/?x5t=${encodeURIComponent(n.id)}" target="_blank" rel="noopener" style="display:inline-block;padding:6px 12px;border-radius:6px;background:#2563eb;color:#fff;text-decoration:none;font-weight:600;font-size:12px">Lint in FPKI Certificate Linter &rarr;</a></div>
         ${(() => {
           const urls = [...(n.aiaCaIssuers || []), ...(n.ocspUrls || []), ...(n.siaCaRepository || []), ...(n.crlDpUrls || [])];
           const hosts = [...new Set(urls.map(u => { try { return new URL(u).hostname.toLowerCase(); } catch (_) { return ''; } }).filter(Boolean))];
