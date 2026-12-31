@@ -27,7 +27,10 @@ except (ValueError, OSError):
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CERTS_DIR = REPO_ROOT / "src" / "test" / "resources" / "certs"
 CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
-DEFAULT_POLICY = os.environ.get("VSS_POLICY_ID", "1.3.6.1.5.5.7.19.1")
+DEFAULT_POLICY = os.environ.get("VSS_POLICY_ID", "1.3.6.1.4.1.15599.10.1")
+PQC_POLICY = os.environ.get("VSS_PQC_POLICY_ID", "1.3.6.1.4.1.15599.10.1")
+CORPUS_FILTER = os.environ.get("VSS_CORPUS_FILTER", "all").strip().lower()
+PQC_PREFIXES = ("brawl-", "ksn-")
 
 
 def _load_pem_b64(path: Path) -> str:
@@ -39,29 +42,44 @@ def _load_pem_b64(path: Path) -> str:
     return "".join(lines)
 
 
-def _discover_certs():
-    valid_ca = [
-        (p.name, _load_pem_b64(p))
-        for p in sorted((CERTS_DIR / "ca").glob("*.pem"))
-    ]
+def _policy_for(name: str) -> str:
+    return PQC_POLICY if name.startswith(PQC_PREFIXES) else DEFAULT_POLICY
 
-    valid_ee_names = {"xtec-pivi-dea-uuid.pem"}
+
+def _include_cert(name: str) -> bool:
+    if CORPUS_FILTER == "pqc":
+        return name.startswith(PQC_PREFIXES)
+    return True
+
+
+def _discover_certs():
+    valid_ca = []
     valid_ee = []
     negative_ee = []
-    for p in sorted((CERTS_DIR / "ee").glob("*.pem")):
-        entry = (p.name, _load_pem_b64(p))
-        if p.name in valid_ee_names:
-            valid_ee.append(entry)
-        else:
-            negative_ee.append(entry)
+
+    if CORPUS_FILTER != "pqc":
+        valid_ca = [
+            (p.name, _load_pem_b64(p), _policy_for(p.name))
+            for p in sorted((CERTS_DIR / "ca").glob("*.pem"))
+        ]
+
+        valid_ee_names = {"xtec-pivi-dea-uuid.pem"}
+        for p in sorted((CERTS_DIR / "ee").glob("*.pem")):
+            entry = (p.name, _load_pem_b64(p), _policy_for(p.name))
+            if p.name in valid_ee_names:
+                valid_ee.append(entry)
+            else:
+                negative_ee.append(entry)
 
     # Optional harvested telemetry corpus (gitignored)
     for p in sorted(glob.glob(str(CORPUS_DIR / "valid" / "*.pem"))):
         path = Path(p)
-        valid_ee.append((path.name, _load_pem_b64(path)))
+        if _include_cert(path.name):
+            valid_ee.append((path.name, _load_pem_b64(path), _policy_for(path.name)))
     for p in sorted(glob.glob(str(CORPUS_DIR / "invalid" / "*.pem"))):
         path = Path(p)
-        negative_ee.append((path.name, _load_pem_b64(path)))
+        if _include_cert(path.name):
+            negative_ee.append((path.name, _load_pem_b64(path), _policy_for(path.name)))
 
     return valid_ca, valid_ee, negative_ee
 
@@ -76,10 +94,10 @@ class VssUser(FastHttpUser):
         float(os.environ.get("VSS_WAIT_MAX", "0.5")),
     )
 
-    def _validate(self, name: str, b64_cert: str, expected_result: str, idx: int):
+    def _validate(self, name: str, b64_cert: str, policy_id: str, expected_result: str, idx: int):
         ts = strftime("%Y-%m-%dT%H:%M:%SZ", gmtime())
         payload = {
-            "validationPolicyId": DEFAULT_POLICY,
+            "validationPolicyId": policy_id,
             "x509Certificate": b64_cert,
             "clientMetadata": {"client": f"Locust {name} {ts}"},
         }
@@ -109,29 +127,29 @@ class VssUser(FastHttpUser):
         self._ee_idx = 0
         self._neg_idx = 0
 
-    @task(5)
+    @task(50)
     def validate_valid_ee(self):
         if not VALID_EE_CERTS:
             return
-        name, b64 = VALID_EE_CERTS[self._ee_idx % len(VALID_EE_CERTS)]
+        name, b64, policy_id = VALID_EE_CERTS[self._ee_idx % len(VALID_EE_CERTS)]
         self._ee_idx += 1
-        self._validate(name, b64, "SUCCESS", self._ee_idx)
+        self._validate(name, b64, policy_id, "SUCCESS", self._ee_idx)
 
-    @task(3)
+    @task(30)
     def validate_valid_ca(self):
         if not VALID_CA_CERTS:
             return
-        name, b64 = VALID_CA_CERTS[self._ca_idx % len(VALID_CA_CERTS)]
+        name, b64, policy_id = VALID_CA_CERTS[self._ca_idx % len(VALID_CA_CERTS)]
         self._ca_idx += 1
-        self._validate(name, b64, "SUCCESS", self._ca_idx)
+        self._validate(name, b64, policy_id, "SUCCESS", self._ca_idx)
 
-    @task(2)
+    @task(20)
     def validate_negative_ee(self):
         if not NEGATIVE_EE_CERTS:
             return
-        name, b64 = NEGATIVE_EE_CERTS[self._neg_idx % len(NEGATIVE_EE_CERTS)]
+        name, b64, policy_id = NEGATIVE_EE_CERTS[self._neg_idx % len(NEGATIVE_EE_CERTS)]
         self._neg_idx += 1
-        self._validate(name, b64, "FAIL", self._neg_idx)
+        self._validate(name, b64, policy_id, "FAIL", self._neg_idx)
 
     @task(1)
     def get_policies(self):
