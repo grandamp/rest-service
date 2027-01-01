@@ -1,0 +1,20 @@
+# NIST Cryptographic Transitions (Dec. 30, 2026) & CNSA 2.0 CBOM Policy
+# Enforced via PQCA cbomkit eval
+name: nist-pqc-2026@1
+rule:
+  aggregate:
+    - condition: >-
+        component.?cryptoProperties.assetType.orValue('') == 'algorithm'
+        && component.name in ['MD5', 'SHA-1', 'SHA1']
+      output: >-
+        {'rule': 'deprecated-hash', 'severity': 'violation', 'message': 'Deprecated hash algorithm (' + component.name + ') is disallowed.'}
+    - condition: >-
+        component.?cryptoProperties.assetType.orValue('') == 'algorithm'
+        && (component.name.startsWith('DSA') || component.name.startsWith('DH-') || component.name in ['ECDSA-secp256r1', 'ECDH-secp256r1', 'Ed25519', 'ECDSA-P-256', 'EC-P-256'])
+      output: >-
+        {'rule': 'nist-2026-immediate-ecc-dsa', 'severity': 'violation', 'message': component.name + ' is deprecated/disallowed under Dec. 30, 2026 NIST crypto-transitions & USG PQC guidance.'}
+    - condition: >-
+        component.?cryptoProperties.assetType.orValue('') == 'algorithm'
+        && (component.name.startsWith('RSA') || component.name.startsWith('ECDSA') || component.name.startsWith('ECDH'))
+      output: >-
+        {'rule': 'classical-pkc-inventory', 'severity': 'info', 'message': 'Classical public-key algorithm (' + component.name + ') tracked for PQC transition.'}

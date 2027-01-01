@@ -160,6 +160,31 @@ VSS logs *all* validation requests and responses in structured JSON, enabling re
 
 Every Maven build generates a CycloneDX JSON SBOM embedded inside `rest-service-eb.jar` at `META-INF/sbom/application.cdx.json`, and uploads `application.cdx.json` as the `rest-service-sbom` GitHub Actions artifact.
 
+In addition, the `cbom` CI job runs PQCA [`cbomkit`](https://github.com/cbomkit/cbomkit) (`3.0.0`) across source code (`scan code`) and configuration/trust stores (`scan dir`), evaluates both CycloneDX 1.7 CBOMs against [`.github/cbom/nist-pqc-policy.yaml`](./.github/cbom/nist-pqc-policy.yaml) (aligned with the Dec. 30, 2026 NIST `crypto-transitions` and USG PQC guidance), publishes an algorithm summary on the GitHub Actions run page, and uploads the `rest-service-cbom` artifact containing:
+
+- `rest-service-code.cbom.json` — CycloneDX 1.7 CBOM of Java/Python cryptographic calls with `file:line` evidence
+- `rest-service-dir.cbom.json` — CycloneDX 1.7 CBOM of configuration files, trust anchors, and intermediate certificates
+- `code-findings.json` / `dir-findings.json` — `cbomkit eval` policy results against `.github/cbom/nist-pqc-policy.yaml`
+
+For published GitHub Releases, the SBOM and CBOM files are attached directly to the release and can be fetched with unauthenticated `curl` (for `main` / PR builds, use [`gh`](https://cli.github.com/) since GitHub Actions artifacts require authentication):
+
+```bash
+# Option 1: Fetch CBOMs directly from the latest GitHub Release (no auth required)
+curl -fsSL https://github.com/grandamp/rest-service/releases/latest/download/rest-service-dir.cbom.json \
+  -o /tmp/rest-service-dir.cbom.json
+
+# Option 2: Download the rest-service-cbom artifact from the latest main workflow run
+gh run download --repo grandamp/rest-service --name rest-service-cbom --dir /tmp/rest-service-cbom
+
+# Summarize detected cryptographic algorithms (PQC & classical)
+jq -r '.components[] | select(.cryptoProperties.assetType == "algorithm") | .name' \
+  /tmp/rest-service-dir.cbom.json | sort | uniq -c | sort -rn
+
+# Inspect NIST PQC policy findings
+jq '{policy, passed, findings: (.findings | map({rule, severity, name, message}))}' \
+  /tmp/rest-service-cbom/code-findings.json
+```
+
 To inspect the embedded SBOM from a packaged JAR:
 
 ```bash
