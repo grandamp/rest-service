@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
     branches: [ "main" ]
+  release:
+    types: [published]
 
 jobs:
   build:
@@ -141,6 +143,34 @@ jobs:
         with:
           name: rest-service-cbom
           path: target/cbom/
+
+  release-assets:
+    name: Attach SBOM & CBOM to Release
+    needs: [build, cbom]
+    if: github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rest-service-sbom
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: rest-service-cbom
+          path: release-assets
+      - name: Upload SBOM & CBOM to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            release-assets/application.cdx.json \
+            release-assets/rest-service-code.cbom.json \
+            release-assets/rest-service-dir.cbom.json \
+            release-assets/code-findings.json \
+            release-assets/dir-findings.json \
+            --clobber
 
   docker-smoke:
     name: Docker Smoke Test

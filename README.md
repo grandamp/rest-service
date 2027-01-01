@@ -166,15 +166,19 @@ In addition, the `cbom` CI job runs PQCA [`cbomkit`](https://github.com/cbomkit/
 - `rest-service-dir.cbom.json` — CycloneDX 1.7 CBOM of configuration files, trust anchors, and intermediate certificates
 - `code-findings.json` / `dir-findings.json` — `cbomkit eval` policy results against `.github/cbom/nist-pqc-policy.yaml`
 
-To download and inspect the CBOMs from a GitHub Actions run using [`gh`](https://cli.github.com/) and `jq`:
+For published GitHub Releases, the SBOM and CBOM files are attached directly to the release and can be fetched with unauthenticated `curl` (for `main` / PR builds, use [`gh`](https://cli.github.com/) since GitHub Actions artifacts require authentication):
 
 ```bash
-# Download the rest-service-cbom artifact from the latest main workflow run
+# Option 1: Fetch CBOMs directly from the latest GitHub Release (no auth required)
+curl -fsSL https://github.com/grandamp/rest-service/releases/latest/download/rest-service-dir.cbom.json \
+  -o /tmp/rest-service-dir.cbom.json
+
+# Option 2: Download the rest-service-cbom artifact from the latest main workflow run
 gh run download --repo grandamp/rest-service --name rest-service-cbom --dir /tmp/rest-service-cbom
 
 # Summarize detected cryptographic algorithms (PQC & classical)
 jq -r '.components[] | select(.cryptoProperties.assetType == "algorithm") | .name' \
-  /tmp/rest-service-cbom/rest-service-dir.cbom.json | sort | uniq -c | sort -rn
+  /tmp/rest-service-dir.cbom.json | sort | uniq -c | sort -rn
 
 # Inspect NIST PQC policy findings
 jq '{policy, passed, findings: (.findings | map({rule, severity, name, message}))}' \
