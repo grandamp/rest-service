@@ -160,6 +160,8 @@ VSS logs *all* validation requests and responses in structured JSON, enabling re
 
 Every Maven build generates a CycloneDX JSON SBOM embedded inside `rest-service-eb.jar` at `META-INF/sbom/application.cdx.json`, and uploads `application.cdx.json` as the `rest-service-sbom` GitHub Actions artifact.
 
+In addition, the `cbom` CI job runs PQCA [`cbomkit`](https://github.com/cbomkit/cbomkit) (`3.0.0`) across source code (`scan code`) and configuration/trust stores (`scan dir`), evaluates both CycloneDX 1.7 CBOMs against [`.github/cbom/nist-pqc-policy.yaml`](./.github/cbom/nist-pqc-policy.yaml) (aligned with the Dec. 30, 2026 NIST `crypto-transitions` and USG PQC guidance), and uploads the reports as `rest-service-cbom`.
+
 To inspect the embedded SBOM from a packaged JAR:
 
 ```bash

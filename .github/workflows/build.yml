@@ -67,6 +67,47 @@ jobs:
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4
 
+  cbom:
+    name: CBOM & PQC Policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install CBOMkit 3.0.0
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cbomkit
+          cd /tmp/cbomkit
+          curl -fsSLO https://github.com/cbomkit/cbomkit/releases/download/3.0.0/cbomkit-linux-x64.tar.gz
+          curl -fsSLO https://github.com/cbomkit/cbomkit/releases/download/3.0.0/cbomkit-linux-x64.tar.gz.sha256
+          sha256sum -c cbomkit-linux-x64.tar.gz.sha256
+          tar -xzf cbomkit-linux-x64.tar.gz
+          echo "/tmp/cbomkit/cbomkit/bin" >> "$GITHUB_PATH"
+      - name: Generate CycloneDX CBOMs (code & trust stores)
+        run: |
+          set -euo pipefail
+          mkdir -p target/cbom
+          cbomkit scan code . -o target/cbom/rest-service-code.cbom.json
+          cbomkit scan dir . \
+            --ignore 'target/**' \
+            --ignore '.git/**' \
+            --ignore 'src/test/**' \
+            --ignore 'locust/corpus/invalid/**' \
+            --trust-store configuration \
+            -o target/cbom/rest-service-dir.cbom.json
+      - name: Evaluate NIST PQC & CNSA 2.0 policy
+        run: |
+          set -euo pipefail
+          cbomkit eval target/cbom/rest-service-code.cbom.json \
+            --policy .github/cbom/nist-pqc-policy.yaml > target/cbom/code-findings.json
+          cbomkit eval target/cbom/rest-service-dir.cbom.json \
+            --policy .github/cbom/nist-pqc-policy.yaml > target/cbom/dir-findings.json
+      - name: Upload CBOM artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rest-service-cbom
+          path: target/cbom/
+
   docker-smoke:
     name: Docker Smoke Test
     needs: build
