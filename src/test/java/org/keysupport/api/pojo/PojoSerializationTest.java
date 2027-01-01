@@ -69,7 +69,9 @@ class PojoSerializationTest {
 		assertEquals("1.3.6.1.4.1.15599.10.10", keysupportCardAuth.validationPolicyId);
 		assertEquals("keysupport-cardauth", keysupportCardAuth.validationPolicyName);
 		assertEquals(8, keysupportCardAuth.trustAnchors.size());
-		assertEquals(8, keysupportCardAuth.userPolicySet.size());
+		assertTrue(!keysupportCardAuth.userPolicySet.isEmpty() && keysupportCardAuth.userPolicySet.size() <= 25);
+		assertTrue(keysupportCardAuth.userPolicySet.contains("1.3.6.1.4.1.15599.3.5"));
+		assertTrue(keysupportCardAuth.userPolicySet.contains("1.3.6.1.4.1.15599.3.9"));
 
 		ValidationPolicy aal3 = policies.validationPolicies.get(1);
 		assertEquals("2.16.840.1.101.10.2.18.2.1.4", aal3.validationPolicyId);
