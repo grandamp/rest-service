@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>org.keysupport.api</groupId>
 	<artifactId>rest-service</artifactId>
-	<version>1.0</version>
+	<version>${revision}</version>
 	<name>rest-service</name>
 	<description>RESTful Validation Service (VSS) for efficient U.S. Federal PKI certificate path discovery and validation</description>
 	<url>https://keysupport.net</url>
@@ -43,6 +43,7 @@
 		<url>https://github.com/grandamp/rest-service/issues</url>
 	</issueManagement>
 	<properties>
+		<revision>2.5</revision>
 		<java.version>25</java.version>
 		<project.build.outputTimestamp>1</project.build.outputTimestamp>
 	</properties>
