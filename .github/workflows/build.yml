@@ -168,6 +168,7 @@ jobs:
       - name: Upload SBOM & CBOM to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release upload "${{ github.event.release.tag_name }}" \
             release-assets/application.cdx.json \
